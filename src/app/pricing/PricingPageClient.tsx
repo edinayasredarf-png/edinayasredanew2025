@@ -1,196 +1,146 @@
-"use client";
-import React from 'react';
-import Layout from '@/components/Layout';
+'use client';
+
+import { useRef, useState, type KeyboardEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowUpRight, Check, MapPin } from 'lucide-react';
+import Layout from '@/components/Layout';
+import Breadcrumbs from '@/components/Breadcrumbs';
+import FAQ from '@/components/FAQ';
 import { useModal } from '@/components/ModalProvider';
+import { contractorPlans, customerScenarios, pricingFaq } from '@/components/pricing/pricingData';
+import styles from './pricing.module.css';
+
+type Audience = 'customers' | 'contractors';
+const rubles = new Intl.NumberFormat('ru-RU');
 
 export default function PricingPage() {
   const { openKP, openConsult } = useModal();
+  const [audience, setAudience] = useState<Audience>('customers');
+  const [scenarioIndex, setScenarioIndex] = useState(0);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scenario = customerScenarios[scenarioIndex];
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = 1 - index;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = 1;
+    else return;
+    event.preventDefault();
+    setAudience(next === 0 ? 'customers' : 'contractors');
+    tabRefs.current[next]?.focus();
+  }
 
   return (
-    <Layout>
-			<div className="font-[Raleway] font-medium lining-nums">
-      <section className="page-hero rounded-b-[20px] relative overflow-hidden min-h-[400px]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-20 relative z-10">
-          <div className="relative flex flex-col lg:flex-row items-center lg:items-stretch gap-16">
-            <div className="flex-1 lg:basis-3/5 text-left flex flex-col justify-center z-20">
-              <h1 className="text-[clamp(2rem,5.5vw,3.4rem)] leading-[1.14] tracking-[0.6px] font-involve font-medium">
-                Стоимость платформы<br />и услуг
-              </h1>
-              <p className="mt-8 text-lg md:text-[22.7px] leading-[1.37] text-[#667085] max-w-2xl font-raleway">
-                Стоимость рассчитываем под состав модулей, объём данных и задачи внедрения. В коммерческом предложении фиксируем срок лицензии, число пользователей и состав поддержки.
-              </p>
-              <div className="mt-10">
-                <button
-                  onClick={openKP}
-                  className="inline-flex items-center justify-center bg-[#029cda] text-white text-sm md:text-base lg:text-lg font-medium px-6 py-4 md:px-8 md:py-5 text-lg md:text-2xl rounded-xl hover:bg-[#029cda]/90 transition-colors duration-200 focus:outline-none"
-                >
-                  Запросить КП
+    <Layout hideBreadcrumbs>
+      <div className={styles.page}>
+        <div className={styles.shell}>
+          <section className={styles.hero}>
+            <Breadcrumbs variant="hero" />
+            <div className={styles.heroGrid}>
+              <div>
+                <h1>Тарифы<br />«Единой среды»</h1>
+                <p className={styles.heroText}>Для тех, кто управляет территорией.<br className={styles.desktopBreak} /> И тех, кто выполняет на ней работы.</p>
+                <p className={styles.muted}>Выберите свой формат: платформа для заказчика или годовой доступ для команды подрядчика.</p>
+                <button type="button" className={styles.primary} onClick={openConsult}>Помочь с выбором <ArrowUpRight size={18} aria-hidden="true" /></button>
+              </div>
+              <div className={styles.heroVisual}>
+                <Image src="/img/price.png" alt="Платформа и услуги «Единой среды»" width={500} height={400} priority sizes="(max-width: 767px) 260px, 360px" />
+              </div>
+            </div>
+          </section>
+
+          <section className={styles.pricingSection} aria-labelledby="pricing-heading">
+            <div className={styles.sectionIntro}>
+              <div><p className={styles.eyebrow}>Два формата работы</p><h2 id="pricing-heading">Кому нужна платформа?</h2></div>
+              <p className={styles.muted}>У заказчика и исполнителя разные задачи.<br />Подберём условия для вашей стороны проекта.</p>
+            </div>
+
+            <div className={styles.audienceTabs} role="tablist" aria-label="Формат использования платформы">
+              {([
+                ['customers', 'Для заказчиков', 'Поселения, города и организации'],
+                ['contractors', 'Для подрядчиков', 'Исполнители и региональные партнёры'],
+              ] as const).map(([id, title, subtitle], index) => (
+                <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={audience === id} aria-controls={`panel-${id}`} tabIndex={audience === id ? 0 : -1} ref={element => { tabRefs.current[index] = element; }} onKeyDown={event => onTabKeyDown(event, index)} onClick={() => setAudience(id)} className={`${styles.audienceTab} ${audience === id ? styles.audienceActive : ''}`}>
+                  <span>{title}</span><small>{subtitle}</small>
                 </button>
-              </div>
+              ))}
             </div>
-            <div className="flex-1 w-full h-full relative flex justify-center items-end lg:hidden z-10">
-              <Image
-                src="/img/price.png"
-                alt="Абстрактная иллюстрация цен и тарифов"
-                width={500}
-                height={400}
-                className="w-full max-w-[500px] object-contain"
-                style={{ height: 'auto' }}
-              />
-            </div>
-          </div>
-          <div className="hidden lg:block absolute right-0 bottom-0 z-10 w-[40%] max-w-[600px] h-auto pointer-events-none">
-            <Image
-              src="/img/price.png"
-              alt="Абстрактная иллюстрация цен и тарифов"
-              width={600}
-              height={480}
-              className="w-full object-contain"
-              style={{ height: 'auto' }}
-            />
-          </div>
-        </div>
-      </section>
-      <section className="max-w-[1200px] mx-auto mt-8">
-        <div className="max-w-[1200px] mx-auto px-4 py-2">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-12">
-            <h2 className="text-4xl text-black font-medium text-left">
-              Тарифы и услуги
-            </h2>
-            <div className="text-black text-xl max-w-xl">
-              Подготовим индивидуальный расчёт. Для платформы укажем срок использования, число пользователей, внедрение и поддержку; для полевых услуг — объём обследования и состав документации.
-            </div>
-          </div>
-          <div className="mt-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-[#F6F7F9] rounded-4xl p-3 md:p-4 h-auto flex flex-col gap-2 transition-all duration-300 hover:ring-1 hover:ring-[#029cda] hover:ring-offset-2 hover:ring-offset-grey-97">
 
-                <Image src="/img/ес.svg" alt="Единая среда" width={360} height={360} className="object-contain max-w-[100%] max-h-[100%] mr-4" onError={e => e.currentTarget.style.display='none'} />
+            <div id="panel-customers" role="tabpanel" aria-labelledby="tab-customers" tabIndex={0} hidden={audience !== 'customers'} className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div><h3>Годовые тарифы для заказчиков</h3><p className={styles.muted}>Выберите тип территории. Внедрение и необходимые работы согласуем отдельно.</p></div>
+                <span className={styles.priceBasis}>Цены за год · ₽</span>
+              </div>
+              <div className={styles.customerLayout}>
+                <div className={styles.scenarios} role="group" aria-label="Тип заказчика">
+                  {customerScenarios.map((item, index) => (
+                    <button type="button" key={item.id} aria-pressed={scenarioIndex === index} onClick={() => setScenarioIndex(index)} className={scenarioIndex === index ? styles.scenarioActive : ''}>
+                      <span>{item.title}</span><ArrowUpRight size={20} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.customerDetail} aria-live="polite" aria-atomic="true">
+                  <p className={styles.eyebrow}>{scenario.audience}</p>
+                  <h4>{scenario.heading}</h4>
+                  <p className={styles.muted}>{scenario.description}</p>
+                  {scenario.accessNotes.length > 0 && <ul className={styles.customerAccess}>{scenario.accessNotes.map(note => <li key={note}><Check size={18} aria-hidden="true" />{note}</li>)}</ul>}
+                  <p className={styles.listLabel}>Для подключения уточним</p>
+                  <ul className={styles.needs}>{scenario.needs.map(need => <li key={need}><Check size={17} aria-hidden="true" />{need}</li>)}</ul>
+                  <div className={styles.customerBottom}><div><strong>{scenario.annualPrice === null ? 'По запросу' : `${rubles.format(scenario.annualPrice)} ₽ / год`}</strong><span>{scenario.annualPrice === null ? 'Индивидуальный расчёт для организации' : 'Годовой доступ к платформе'}</span></div><button type="button" className={styles.primary} onClick={openKP}>{scenario.annualPrice === null ? 'Рассчитать для организации' : 'Получить КП'} <ArrowUpRight size={18} aria-hidden="true" /></button></div>
+                </div>
+              </div>
+              <p className={styles.note}>В предложении отдельно укажем годовой доступ к платформе, внедрение, перенос данных и необходимые услуги. В тарифе для поселений и районов нет ограничений по количеству ролей и площади. Состав поддержки и порядок оплаты фиксируем в КП и договоре.</p>
+            </div>
 
-              <div className="flex flex-col justify-center h-full pl-2 md:pl-4">
-                <div className="flex items-center gap-3 mb-2 justify-center md:justify-start">
-                  <h3 className="text-xl font-medium text-black text-center md:text-left">Единая среда</h3>
-                </div>
-                <p className="text-base text-gray-500 text-center md:text-left mx-auto md:mx-0 mb-4">
-                  Платформа для цифрового управления территориями, автоматизации процессов и аналитики для организаций любого масштаба.
-                </p>
-                <div className="flex flex-col gap-2 w-full mt-auto">
-                  <div className="text-2xl font-regular text-black text-center">По запросу</div>
-                  <div className="text-base text-gray-500 text-center">Срок лицензии и пользователи — в КП</div>
-                  <button
-                    onClick={openKP}
-                    className="w-full inline-flex items-center justify-center bg-[#029cda] text-white font-bold py-2 rounded-xl text-base hover:bg-[#029cda]/90 transition-colors duration-200 focus:outline-none"
-                  >
-                    Получить КП
-                  </button>
-                  <button
-                    onClick={openConsult}
-                    className="w-full bg-[#F6F7F9] text-[#029cda] border border-[#029cda] hover:bg-[#029cda]/10 font-bold py-2 rounded-xl text-base transition-colors"
-                  >
-                    Получить консультацию
-                  </button>
-                </div>
+            <div id="panel-contractors" role="tabpanel" aria-labelledby="tab-contractors" tabIndex={0} hidden={audience !== 'contractors'} className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <div><h3>Доступ для команды подрядчика</h3><p className={styles.muted}>Выбирайте по территории работ, размеру команды и объёму данных.</p></div>
+                <span className={styles.priceBasis}>Все цены за год · ₽</span>
+              </div>
+              <div className={styles.planGrid}>
+                {contractorPlans.map(plan => (
+                  <article className={`${styles.plan} ${plan.id === 'partner' ? styles.partnerPlan : ''}`} key={plan.id}>
+                    <p className={styles.packageName}>{plan.packageName}</p>
+                    <h4>{plan.title}</h4>
+                    <p className={styles.planDescription}>{plan.description}</p>
+                    <div className={styles.price}><span>от</span> <strong>{rubles.format(plan.annualPrice)}</strong><span> ₽ / год</span></div>
+                    <button type="button" onClick={openKP} className={styles.planButton}>Получить предложение <ArrowUpRight size={17} aria-hidden="true" /></button>
+                    <p className={styles.territory}><MapPin size={17} aria-hidden="true" /><span>{plan.territory}</span></p>
+                    <ul className={styles.planLimits}><li>{plan.team}</li><li>{plan.objects}</li><li>{plan.documents}</li></ul>
+                    <div className={styles.features}><p>Возможности тарифа</p><ul>{plan.features.map(feature => <li key={feature}><Check size={15} aria-hidden="true" /><span>{feature}</span></li>)}</ul></div>
+                  </article>
+                ))}
+              </div>
+              <p className={styles.note}>Указана начальная стоимость годового доступа для подрядчиков. Территория, состав доступа, применимые налоги и порядок оплаты фиксируются в КП и договоре. Полевые работы и первичное наполнение рассчитываются отдельно.</p>
+              <div className={styles.roleStrip}>
+                <div><p className={styles.eyebrow}>Роли в команде</p><h4>Кто вносит данные,<br />а кто их проверяет</h4></div>
+                <div><h5>Полевой сотрудник <span>«Юнит» в системе</span></h5><p>Вносит данные, работает в мобильном приложении и отправляет сведения на проверку. Ищет и фильтрует объекты, просматривает историю изменений.</p></div>
+                <div><h5>Аудитор</h5><p>Проверяет данные по назначенным территориям, формирует отчёты и документы, работает со статистикой. Ищет и фильтрует объекты, просматривает историю изменений.</p></div>
               </div>
             </div>
-            <div className="bg-[#F6F7F9] rounded-4xl p-3 md:p-4 h-auto flex flex-col gap-2 transition-all duration-300 hover:ring-1 hover:ring-[#029cda] hover:ring-offset-2 hover:ring-offset-grey-97">
-                <Image src="/img/услуга_имз.png" alt="Инвентаризация мест захоронений" width={360} height={360} className="object-contain max-w-[100%] max-h-[100%] mr-4" onError={e => e.currentTarget.style.display='none'} />
-              <div className="flex flex-col justify-center h-full pl-2 md:pl-4">
-                <div className="flex items-center gap-3 mb-2 justify-center md:justify-start">
-                  <h3 className="text-xl font-medium text-black text-center md:text-left">Инвентаризация мест захоронений</h3>
-                </div>
-                <p className="text-base text-gray-500 text-center md:text-left mx-auto md:mx-0 mb-4">
-                  Комплексная инвентаризация и учет мест захоронений с формированием цифровой базы данных и картографией.
-                </p>
-                <div className="flex flex-col gap-2 w-full mt-auto">
-                  <Link
-                    href="/services/imz"
-                    className="w-full bg-gray-100 text-gray-700 font-medium py-2 rounded-xl text-base hover:bg-gray-200 transition-colors text-center"
-                  >
-                    Подробнее об услуге
-                  </Link>
-                  <button
-                    onClick={openKP}
-                    className="w-full inline-flex items-center justify-center bg-[#029cda] text-white font-bold py-2 rounded-xl text-base hover:bg-[#029cda]/90 transition-colors duration-200 focus:outline-none"
-                  >
-                    Получить КП
-                  </button>
-                  <button
-                    onClick={openConsult}
-                    className="w-full bg-[#F6F7F9] text-[#029cda] border border-[#029cda] hover:bg-[#029cda]/10 font-bold py-2 rounded-xl text-base transition-colors"
-                  >
-                    Получить консультацию
-                  </button>
-                </div>
-              </div>
+          </section>
+
+          <section className={styles.scopeSection} aria-labelledby="scope-heading">
+            <div className={styles.sectionIntro}><div><p className={styles.eyebrow}>Из чего складывается предложение</p><h2 id="scope-heading">Платформа и работы<br />с понятным составом</h2></div><p className={styles.muted}>Поможем определить, что нужно вашей команде сейчас и что стоит включить в расчёт.</p></div>
+            <div className={styles.scopeGrid}>
+              {[
+                ['01', 'Доступ к платформе', 'Территории, модули, пользователи, объём данных и срок использования. Для подрядчиков ориентир — годовые тарифы выше.'],
+                ['02', 'Внедрение и данные', 'Перенос существующих реестров, первичное наполнение, настройка процессов, обучение и поддержка — в согласованном объёме.'],
+                ['03', 'Работы на территории', 'Если нужны обследование, инвентаризация или документация, включим их в отдельный расчёт с объёмом и сроками.'],
+              ].map(([number, title, description]) => <div key={number}><span className={styles.scopeNumber}>{number}</span><h3>{title}</h3><p className={styles.muted}>{description}</p></div>)}
             </div>
-            <div className="bg-[#F6F7F9] rounded-4xl p-3 md:p-4 h-auto flex flex-col gap-2 transition-all duration-300 hover:ring-1 hover:ring-[#029cda] hover:ring-offset-2 hover:ring-offset-grey-97">
-                <Image src="/img/услуга_лес.png" alt="Лесоустройство" width={360} height={360} className="object-contain max-w-[100%] max-h-[100%] mr-4" onError={e => e.currentTarget.style.display='none'} />
-              <div className="flex flex-col justify-center h-full pl-2 md:pl-4">
-                <div className="flex items-center gap-3 mb-2 justify-center md:justify-start">
-                  <h3 className="text-xl font-medium text-black text-center md:text-left">Лесоустройство</h3>
-                </div>
-                <p className="text-base text-gray-500 text-center md:text-left mx-auto md:mx-0 mb-4">
-                  Проведение лесоустроительных работ, создание цифровых карт и отчетности для эффективного управления лесным фондом.
-                </p>
-                <div className="flex flex-col gap-2 w-full mt-auto">
-                  <Link
-                    href="/services/forest-management"
-                    className="w-full bg-gray-100 text-gray-700 font-medium py-2 rounded-xl text-base hover:bg-gray-200 transition-colors text-center"
-                  >
-                    Подробнее об услуге
-                  </Link>
-                  <button
-                    onClick={openKP}
-                    className="w-full inline-flex items-center justify-center bg-[#029cda] text-white font-bold py-2 rounded-xl text-base hover:bg-[#029cda]/90 transition-colors duration-200 focus:outline-none"
-                  >
-                    Получить КП
-                  </button>
-                  <button
-                    onClick={openConsult}
-                    className="w-full bg-[#F6F7F9] text-[#029cda] border border-[#029cda] hover:bg-[#029cda]/10 font-bold py-2 rounded-xl text-base transition-colors"
-                  >
-                    Получить консультацию
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="bg-[#F6F7F9] rounded-4xl p-3 md:p-4 h-auto flex flex-col gap-2 transition-all duration-300 hover:ring-1 hover:ring-[#029cda] hover:ring-offset-2 hover:ring-offset-grey-97">
-                <Image src="/img/услуга_изн.png" alt="Инвентаризация зеленых насаждений" width={360} height={360} className="object-contain max-w-[100%] max-h-[100%] mr-4" onError={e => e.currentTarget.style.display='none'} />
-              <div className="flex flex-col justify-center h-full pl-2 md:pl-4">
-                <div className="flex items-center gap-3 mb-2 justify-center md:justify-start">
-                  <h3 className="text-xl font-medium text-black text-center md:text-left">Инвентаризация зеленых насаждений</h3>
-                </div>
-                <p className="text-base text-gray-500 text-center md:text-left mx-auto md:mx-0 mb-4">
-                  Профессиональная инвентаризация и паспортизация зеленых насаждений с фотофиксацией и геопривязкой.
-                </p>
-                <div className="flex flex-col gap-2 w-full mt-auto">
-                  <div className="text-2xl font-regular text-black text-center"></div>
-                  <Link
-                    href="/services/green-inventory"
-                    className="w-full bg-gray-100 text-gray-700 font-medium py-2 rounded-xl text-base hover:bg-gray-200 transition-colors text-center"
-                  >
-                    Подробнее об услуге
-                  </Link>
-                  <button
-                    onClick={openKP}
-                    className="w-full inline-flex items-center justify-center bg-[#029cda] text-white font-bold py-2 rounded-xl text-base hover:bg-[#029cda]/90 transition-colors duration-200 focus:outline-none"
-                  >
-                    Получить КП
-                  </button>
-                  <button
-                    onClick={openConsult}
-                    className="w-full bg-[#F6F7F9] text-[#029cda] border border-[#029cda] hover:bg-[#029cda]/10 font-bold py-2 rounded-xl text-base transition-colors"
-                  >
-                    Получить консультацию
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+            <div className={styles.serviceLinks}><span>Подробнее о работах</span><Link href="/services/izn">Зелёные насаждения <ArrowUpRight size={15} aria-hidden="true" /></Link><Link href="/services/imz">Места захоронений <ArrowUpRight size={15} aria-hidden="true" /></Link><Link href="/services/les">Лесоустройство <ArrowUpRight size={15} aria-hidden="true" /></Link><Link href="/services/dendrologicheskaya-ekspertiza">Дендрологическая экспертиза <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
+          </section>
+
+          <section className={styles.cta}>
+            <div><p className={styles.eyebrow}>Начнём с вашей задачи</p><h2>Подберём условия<br />для вашей территории</h2><p>Расскажите, кто будет работать с платформой, какие реестры нужны и есть ли готовые данные. Подготовим предложение с понятным составом и стоимостью.</p></div>
+            <div className={styles.ctaActions}><button type="button" className={styles.primary} onClick={openKP}>Получить индивидуальное КП <ArrowUpRight size={18} aria-hidden="true" /></button><button type="button" className={styles.textButton} onClick={openConsult}>Обсудить с командой</button></div>
+          </section>
         </div>
-      </section>
-			</div>
+        <FAQ items={pricingFaq} title="Вопросы о тарифах" showContactCard contactCardText="Уточним задачу и поможем подобрать формат доступа." onContactClick={openConsult} />
+      </div>
     </Layout>
   );
 }
