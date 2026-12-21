@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>Суфлёр</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<header>единая среда <span>Суфлёр</span></header>
+<p id="status" role="status">Подключение…</p>
+<button id="reload">Проверить подключение</button>
+<label>Номер сделки Битрикс24<input id="deal" inputmode="numeric" placeholder="Без сделки" maxlength="16"></label>
+<label class="row"><input type="checkbox" id="auto" disabled>Автоподсказки</label>
+<small>Звук вкладки и микрофона передаётся на локальный сервер GigaSTT. Получите согласие участников. Остановите захват после разговора.</small>
+<div class="row"><button id="start" disabled>Начать захват</button><button id="end">Завершить и очистить</button></div>
+<section aria-live="polite">
+<strong>Что сказать</strong>
+<p id="answer">Введите фразу клиента или выберите её в расшифровке.</p>
+<small id="source"></small>
+</section>
+<textarea id="phrase" rows="3" maxlength="900" placeholder="Реплика клиента" aria-label="Реплика клиента"></textarea>
+<button id="ask" disabled>Подсказать ответ</button>
+<h3>Расшифровка</h3>
+<div id="lines"></div>
+<script src="panel.js" type="module"></script>
+</body></html>

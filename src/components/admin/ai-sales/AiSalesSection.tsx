@@ -5,6 +5,7 @@ import {
   BookOpen, Bell, Building2, Camera, CalendarDays, ChevronRight, ListChecks,
   BarChart3, ExternalLink, FileText, Home, ListFilter, PhoneCall, Search as SearchIcon, ScrollText, SlidersHorizontal, Sparkles, Trash2, UserRound, Video, X,
 } from 'lucide-react';
+import LiveAssistant from './LiveAssistant';
 import MeetingsView from '@/components/admin/ai-sales/MeetingsView';
 import MeetingTypesSettings from '@/components/admin/ai-sales/MeetingTypesSettings';
 import NotifyRulesSettings from '@/components/admin/ai-sales/NotifyRulesSettings';
@@ -25,7 +26,7 @@ const PIPELINE_LABEL_UI: Record<string, string> = { lead: 'Лид', sales: 'От
 /* Раздел «AI Продажи» админ-панели: дашборд, звонки, карточка звонка.
    Данные — из /api/ai-sales/*. Стиль — фирменный (#029cda), Tailwind. */
 
-type View = 'dashboard' | 'signals' | 'trends' | 'calls' | 'search' | 'deals' | 'insights' | 'checklists' | 'followups' | 'managers' | 'tags' | 'settings' | 'lost' | 'departments' | 'prompts' | 'notifyRules' | 'keywordRules' | 'scripts' | 'qc' | 'kb' | 'assistant' | 'triggers' | 'briefs' | 'meetings' | 'meetingSetup';
+type View = 'dashboard' | 'signals' | 'trends' | 'calls' | 'search' | 'deals' | 'insights' | 'checklists' | 'followups' | 'managers' | 'tags' | 'settings' | 'lost' | 'departments' | 'prompts' | 'notifyRules' | 'keywordRules' | 'scripts' | 'qc' | 'kb' | 'live' | 'assistant' | 'triggers' | 'briefs' | 'meetings' | 'meetingSetup';
 export type NavTarget = { tab: 'ai-deals' | 'ai-calls' | 'ai-signals'; temperature?: string; tag?: string };
 
 const fmtDur = (sec: number | null) => {
@@ -4502,6 +4503,7 @@ const GROUPS: NavGroup[] = [
     { view: 'signals', label: 'Сигналы' },
     { view: 'briefs', label: 'Брифы' },
     { view: 'followups', label: 'Обещания' },
+    { view: 'live', label: 'Суфлёр' },
     { view: 'assistant', label: 'Ассистент' },
   ] },
   { key: 'reviews', label: 'Разборы', views: [
@@ -5122,6 +5124,7 @@ export default function AiSalesSection() {
     if (view === 'search') return <Search onOpen={openCallAt} />;
     if (view === 'qc') return <Qc onOpen={(cid) => openCallAt(cid, null)} />;
     if (view === 'triggers') return <Triggers onOpen={(cid) => openCallAt(cid, null)} />;
+    if (view === 'live') return <LiveAssistant />;
     if (view === 'assistant') return <Assistant />;
     if (view === 'meetings') return <MeetingsView />;
     if (view === 'briefs') return <Briefs focusId={briefFocus} onOpenCall={(cid) => openCallAt(cid, null)} />;

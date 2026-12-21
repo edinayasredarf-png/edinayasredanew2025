@@ -1,0 +1,178 @@
+const $ = id => document.getElementById(id);
+const endpoint = "https://xn--80aakbcct4b2aj7m.xn--p1ai/api/ai-sales/live";
+let session = new AbortController();
+let streams = [], context, tabId, history = [], revision = 0, allowed = false;
+let lastAuto = 0;
+const status = text => { $("status").textContent = text; };
+
+async function api(body, audio = false) {
+  const response = await fetch(endpoint, {
+    method: body ? "POST" : "GET",
+    credentials: "include", redirect:"error",
+    signal: AbortSignal.any([session.signal, AbortSignal.timeout(25000)]),
+    headers: body ? {"Content-Type": audio ? "application/octet-stream" : "application/json"} : {},
+    body: audio ? body : JSON.stringify(body)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Проверьте вход в админку");
+  return result;
+}
+
+function clear() {
+  session.abort();
+  session = new AbortController();
+
+  streams.forEach(stream => stream.getTracks().forEach(track => track.stop()));
+  streams = [];
+  context?.close();
+  context = null;
+  history = [];
+  revision++;
+  lastAuto = 0;
+  $("lines").replaceChildren();
+  $("answer").textContent = "Введите фразу клиента или выберите её в расшифровке.";
+  $("source").textContent = $("phrase").value = "";
+  $("deal").disabled = $("reload").disabled = false;
+  $("start").disabled = !allowed;
+}
+
+function end(reason) {
+  clear();
+  allowed = false;
+  tabId = null;
+  $("deal").value = "";
+  $("start").disabled = $("ask").disabled = true;
+  status(reason);
+}
+
+async function connect() {
+  end("Подключение…");
+  const signal = session.signal;
+  try {
+    const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+    const {config,audio} = await api();
+    if (signal.aborted) return;
+    tabId = tab.id;
+    $("deal").value = tab.url?.match(/\/crm\/deal\/details\/(\d+)/)?.[1] || "";
+    const bitrix = /^https:\/\/([\w-]+\.)*bitrix24\.(ru|com|kz|by)\//i.test(tab.url || "");
+    allowed = config.enabled && audio && bitrix;
+    $("auto").disabled = !config.auto;
+    $("auto").checked = false;
+    $("ask").disabled = !config.enabled;
+    $("start").disabled = !allowed;
+    status(!config.enabled ? "Помощник отключён руководителем" : !bitrix ?
+      "Для звука нажмите значок расширения во вкладке Битрикс24 и обновите подключение" :
+      audio ? "Готов к работе · проверьте номер сделки" : "Ручной режим · GigaSTT не настроен");
+  } catch(e) { if (!signal.aborted) status("Проверьте вход на единаясреда.рф и доступ к аналитике"); }
+}
+
+async function suggest(phrase, automatic=false, prior=history) {
+  if (!phrase.trim()) return;
+  const id = ++revision;
+  $("source").textContent = "";
+  $("answer").textContent = "Подбираю ответ…";
+  try {
+    const data = await api({phrase:phrase.slice(0,900), automatic, deal:$("deal").value.trim(),
+      history:prior.map(x=>x.role+" — "+x.text).join("\n").slice(-2400)});
+    if (revision !== id) return;
+    $("answer").textContent = data.answer;
+    $("source").textContent = [data.subject,...data.sources].filter(Boolean).join(" · ");
+  } catch(e) { if (revision === id) $("answer").textContent = e.message; }
+}
+
+function append(role,text,time) {
+  if (!text.trim()) return;
+  const entry = {role,text,time};
+  history.push(entry);
+  history.sort((a,b)=>a.time-b.time);
+  history = history.slice(-40);
+  $("lines").replaceChildren(...history.map((item,index)=>{
+    const line = document.createElement(item.role === "Клиент" ? "button" : "p");
+    line.textContent = item.role+" · "+item.text;
+    line.onclick = () => suggest(item.text,false,history.slice(0,index));
+    return line;
+  }).reverse());
+  if (role === "Клиент" && history.at(-1) === entry && $("auto").checked && Date.now()-lastAuto > 12000) {
+    lastAuto = Date.now();
+    suggest(text,true,history.slice(0,-1));
+  }
+}
+
+function capture(role,source,signal) {
+  const node = new AudioWorkletNode(context,"voice");
+  source.connect(node);
+  node.connect(context.destination);
+  let pending = 0;
+  node.port.onmessage = async ({data})=>{
+    if (signal.aborted) return;
+    if (pending >= 2) {
+      status("● Захват активен · пропущен фрагмент из-за нагрузки");
+      return;
+    }
+    const time = Date.now()-data.length/16;
+    pending++;
+    try {
+      const {text} = await api(data.buffer,true);
+      if (!signal.aborted) {
+        append(role,text,time);
+        status("● Захват активен · GigaSTT");
+      }
+    } catch(e) {
+      if (!signal.aborted) status("● Захват активен · "+e.message);
+    } finally { pending--; }
+  };
+}
+
+async function start() {
+  if (!allowed || !tabId) return;
+  clear();
+  const signal = session.signal;
+  $("start").disabled = $("deal").disabled = $("reload").disabled = true;
+  status("Запрашиваю доступ к звуку…");
+  async function acquire(audio) {
+    const stream = await navigator.mediaDevices.getUserMedia({audio});
+    if (signal.aborted) {
+      stream.getTracks().forEach(t=>t.stop());
+      throw new Error("Сеанс завершён");
+    }
+    streams.push(stream);
+    stream.getAudioTracks()[0].onended = ()=>{ if (!signal.aborted) end("Захват завершён"); };
+    return stream;
+  }
+  try {
+    context = new AudioContext({sampleRate:16000});
+    await context.resume();
+    await context.audioWorklet.addModule("voice.js");
+    if (signal.aborted) return;
+    const mic = await acquire({echoCancellation:true,noiseSuppression:true});
+    const id = await chrome.tabCapture.getMediaStreamId({targetTabId:tabId});
+    if (signal.aborted) return;
+    const remote = await acquire({mandatory:{chromeMediaSource:"tab",chromeMediaSourceId:id}});
+    const source = context.createMediaStreamSource(remote);
+    source.connect(context.destination);
+    capture("Клиент",source,signal);
+    capture("Менеджер",context.createMediaStreamSource(mic),signal);
+
+    status("● Идёт захват вкладки и микрофона");
+  } catch(e) {
+    if (!signal.aborted) {
+      clear();
+      status("Нет звука. Разрешите микрофон и снова откройте расширение из вкладки звонка.");
+    }
+  }
+}
+
+$("reload").onclick = connect;
+$("deal").oninput = clear;
+$("start").onclick = start;
+$("end").onclick = ()=>end("Сеанс очищен. Для нового звонка обновите подключение.");
+$("ask").onclick = ()=>suggest($("phrase").value);
+chrome.tabs.onRemoved.addListener(id=>{ if (id===tabId) end("Вкладка закрыта"); });
+chrome.tabs.onUpdated.addListener((id,change)=>{
+  if (id===tabId && (change.url || change.status==="loading")) end("Страница изменилась. Подключитесь снова.");
+});
+chrome.tabs.onActivated.addListener(({tabId:id})=>{
+  if (tabId && id!==tabId) end("Вкладка сменилась. Подключитесь снова.");
+});
+window.addEventListener("pagehide",clear);
+connect();
