@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes, createHash } from "node:crypto";
+import { getEditorCredentials } from "@/lib/server/editorSession";
 import { requireSalesAccess } from "@/lib/server/authFromBearer";
 import { dbGetUserById, dbLoginUser } from "@/lib/server/timewebAuthDb";
 
@@ -27,11 +28,14 @@ export async function login(email:string,password:string) {
   const limit=attempts.get(key) ?? {count:0,until:now+300000};
   if(++limit.count>8 || attempts.size>=2000 || sessions.size>=2000) return deny(429);
   attempts.set(key,limit);
-  const row=await dbLoginUser(email,password);
-  const user=profile(row);
+  const editor=getEditorCredentials();
+  const isEditor=Boolean(process.env.EDITOR_PASSWORD?.trim()) &&
+    email.trim().toLowerCase()===editor.email.toLowerCase() && password===editor.password;
+  const row=isEditor ? null : await dbLoginUser(email,password);
+  const user=isEditor ? {role:"admin",email:editor.email,name:"Редактор"} : profile(row);
   attempts.delete(key);
   const token=randomBytes(32).toString("base64url");
-  sessions.set(digest(token),{id:row.id,expires:now+12*3600000});
+  sessions.set(digest(token),{id:row?.id ?? "editor",expires:now+12*3600000});
   return {token,user};
 }
 function bearer(req:Request) {
@@ -48,5 +52,6 @@ export async function liveAccess(req:Request) {
   const key=bearer(req);
   const entry=sessions.get(key);
   if (!entry || entry.expires<=Date.now()) { sessions.delete(key); return deny(); }
+  if(entry.id==="editor") return {role:"admin",email:getEditorCredentials().email,name:"Редактор"};
   return profile(await dbGetUserById(entry.id));
 }

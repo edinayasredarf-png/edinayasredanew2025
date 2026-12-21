@@ -26,12 +26,12 @@ $("login").onsubmit = async event=>{
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})
     });
-    const data = await response.json();
+    const data = await response.json().catch(()=>({error:"Ожидался ответ API, получен HTTP "+response.status}));
     if (!response.ok || !data.token) return status(data.error || "Вход не выполнен");
     token = data.token;
     await storage?.set({liveToken:token}).catch(()=>{});
     await connect();
-  } catch { status("Не удалось подключиться к серверу. Проверьте сеть и доступ расширения к сайту единаясреда.рф."); }
+  } catch(e) { status("Ошибка входа · "+e.message); }
   finally { $("password").value = ""; $("submit").disabled = false; }
 };
 $("logout").onclick = ()=>{
@@ -221,7 +221,24 @@ chrome.tabs.onActivated.addListener(({tabId:id})=>{
 });
 window.addEventListener("pagehide",clear);
 async function initialize() {
+  if (chrome.permissions?.contains && !(await chrome.permissions.contains({origins:[new URL(endpoint).origin+"/*"]}))) {
+    signedOut("Разрешите расширению доступ к сайту единаясреда.рф");
+    $("grant").hidden=false;
+    $("grant").onclick=async()=>{
+      if(await chrome.permissions.request({origins:[new URL(endpoint).origin+"/*"]})) location.reload();
+    };
+    return;
+  }
   token = (await storage?.get("liveToken").catch(()=>null))?.liveToken || "";
+  if (!token && chrome.runtime?.id) {
+    signedOut("Проверяем связь…");
+    const signal=session.signal;
+    try {
+      const probe=await fetch(endpoint+"/login",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
+      if (!signal.aborted && !$("submit").disabled) status(probe.status===400 && probe.headers.get("content-type")?.includes("application/json") ? "Сервер доступен" : "Ответ сервера HTTP "+probe.status);
+    } catch(e) { if (!signal.aborted && !$("submit").disabled) status("Нет связи с сервером · "+e.message); }
+    return;
+  }
   return connect();
 }
 initialize();
