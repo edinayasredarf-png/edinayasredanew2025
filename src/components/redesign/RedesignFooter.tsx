@@ -146,6 +146,7 @@ export function RedesignFooter({ variant = 'default' }: { variant?: 'default' | 
 									<li><Link href="/about" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">О нас</Link></li>
 									<li><Link href="/statov" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Основатель компании</Link></li>
 									<li><Link href="/cases" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Кейсы</Link></li>
+									<li><Link href="/pricing" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Тарифы</Link></li>
 									<li><Link href="/events" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Мероприятия</Link></li>
 									<li><Link href="/blog" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Блог</Link></li>
 									<li><Link href="/reviews" className="text-[16px] lg:text-[15px] text-[#646b85] leading-6 hover:text-[#029cda] transition-colors">Отзывы</Link></li>
