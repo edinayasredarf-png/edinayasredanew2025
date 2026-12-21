@@ -1,7 +1,28 @@
 import "server-only";
 
-export function liveHost() {
-  return process.env.SELFHOSTED_STT_URL ? "http://gigastt:9876" : null;
+import { readFile } from "node:fs/promises";
+
+// The web and speech stacks use different Docker networks. Only use the
+// local Docker gateway, never a URL from a client or a public STT provider.
+async function liveHost() {
+  if (!process.env.SELFHOSTED_STT_URL) return null;
+  const routes = await readFile("/proc/net/route","utf8");
+  const gateway = routes.split("\n").map(row=>row.split(/\s+/)).find(row=>row[1]==="00000000")?.[2];
+  if (!gateway || !/^[0-9A-F]{8}$/i.test(gateway)) return null;
+  const ip = Buffer.from(gateway,"hex").reverse().join(".");
+  if (!/^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)/.test(ip)) return null;
+  return "http://"+ip+":9876";
+}
+
+export async function speechReady() {
+  try {
+    const host = await liveHost();
+    if (!host) return false;
+    const r = await fetch(host+"/v1/audio/transcriptions",{
+      method:"HEAD", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(2000)
+    });
+    return r.ok || r.status === 405;
+  } catch { return false; }
 }
 
 // Only accept raw mono PCM. Construct a fresh WAV rather than forwarding arbitrary files.
@@ -24,7 +45,7 @@ function wav(pcm: Buffer) {
 
 let busy = false;
 export async function recognize(pcm: Buffer) {
-  const host = liveHost();
+  const host = await liveHost();
   if (!host) throw new Error("Missing local STT");
   if (busy) return null;
   busy = true;

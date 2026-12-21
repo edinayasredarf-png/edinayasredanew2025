@@ -6,7 +6,7 @@ import { listScripts } from "@/lib/server/aiSales/scriptsDb";
 import { getDealDetail } from "@/lib/server/aiSales/dealsDb";
 import { searchKnowledge } from "@/lib/server/aiSales/kbDb";
 import { getAiProvider } from "@/lib/ai";
-import { liveHost, recognize } from "@/lib/server/aiSales/liveSpeech";
+import { speechReady, recognize } from "@/lib/server/aiSales/liveSpeech";
 
 const key = "live.assistant";
 const schema = z.object({
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
   try {
     const {role} = await requireSalesAccess(req);
     return json({config: await settings(), editable: ["rop","admin"].includes(role),
-      audio: Boolean(liveHost())},
+      audio: await speechReady()},
       {headers: {"Cache-Control":"no-store"}});
   } catch(e) { return failure(e); }
 }
