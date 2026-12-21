@@ -5,16 +5,56 @@ let streams = [], context, tabId, history = [], revision = 0, allowed = false;
 let lastAuto = 0;
 const status = text => { $("status").textContent = text; };
 
+let token = "";
+const storage = chrome.storage?.session;
+function signedOut(message) {
+  token = "";
+  storage?.remove("liveToken");
+  end(message);
+  $("workspace").hidden = true;
+  $("user").textContent = "";
+  $("login").hidden = false;
+}
+
+$("login").onsubmit = async event=>{
+  event.preventDefault();
+  $("submit").disabled = true;
+  status("Проверяем доступ…");
+  try {
+    const response = await fetch(endpoint+"/login",{
+      method:"POST", credentials:"omit", redirect:"error", signal:AbortSignal.timeout(15000),
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.token) return status(data.error || "Вход не выполнен");
+    token = data.token;
+    await storage?.set({liveToken:token}).catch(()=>{});
+    await connect();
+  } catch { status("Не удалось подключиться к серверу. Проверьте сеть и доступ расширения к сайту единаясреда.рф."); }
+  finally { $("password").value = ""; $("submit").disabled = false; }
+};
+$("logout").onclick = ()=>{
+  const headers = {Authorization:"Bearer "+token};
+  signedOut("Вы вышли из Суфлёра");
+  fetch(endpoint+"/login",{method:"DELETE",credentials:"omit",redirect:"error",headers}).catch(()=>{});
+};
+
 async function api(body, audio = false) {
+  const current = session;
   const response = await fetch(endpoint, {
     method: body ? "POST" : "GET",
-    credentials: "include", redirect:"error",
+    credentials: "omit", redirect:"error",
     signal: AbortSignal.any([session.signal, AbortSignal.timeout(25000)]),
-    headers: body ? {"Content-Type": audio ? "application/octet-stream" : "application/json"} : {},
+    headers: {Authorization:"Bearer "+token,...(body ? {"Content-Type": audio ? "application/octet-stream" : "application/json"} : {})},
     body: audio ? body : JSON.stringify(body)
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Проверьте вход в админку");
+  if (!response.ok) {
+    if (current === session && [401,403].includes(response.status))
+      signedOut(response.status===401?"Сеанс завершён. Войдите снова.":"Нет доступа к аналитике");
+    throw new Error(result.error || "Ошибка сервера "+response.status);
+  }
   return result;
 }
 
@@ -46,12 +86,17 @@ function end(reason) {
 }
 
 async function connect() {
+  if (!token) return signedOut("");
+  $("workspace").hidden = false;
+  $("login").hidden = true;
   end("Подключение…");
   const signal = session.signal;
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
-    const {config,audio} = await api();
+    const {config,audio,name} = await api();
     if (signal.aborted) return;
+    $("user").textContent = name;
+    $("speech").textContent = audio ? "GigaSTT подключён" : "Распознавание временно недоступно";
     tabId = tab.id;
     $("deal").value = tab.url?.match(/\/crm\/deal\/details\/(\d+)/)?.[1] || "";
     const bitrix = /^https:\/\/([\w-]+\.)*bitrix24\.(ru|com|kz|by)\//i.test(tab.url || "");
@@ -63,7 +108,7 @@ async function connect() {
     status(!config.enabled ? "Помощник отключён руководителем" : !bitrix ?
       "Для звука нажмите значок расширения во вкладке Битрикс24 и обновите подключение" :
       audio ? "Готов к работе · проверьте номер сделки" : "Ручной режим · GigaSTT не настроен");
-  } catch(e) { if (!signal.aborted) status("Проверьте вход на единаясреда.рф и доступ к аналитике"); }
+  } catch(e) { if (!signal.aborted) status("Ошибка подключения. "+e.message); }
 }
 
 async function suggest(phrase, automatic=false, prior=history) {
@@ -175,4 +220,8 @@ chrome.tabs.onActivated.addListener(({tabId:id})=>{
   if (tabId && id!==tabId) end("Вкладка сменилась. Подключитесь снова.");
 });
 window.addEventListener("pagehide",clear);
-connect();
+async function initialize() {
+  token = (await storage?.get("liveToken").catch(()=>null))?.liveToken || "";
+  return connect();
+}
+initialize();

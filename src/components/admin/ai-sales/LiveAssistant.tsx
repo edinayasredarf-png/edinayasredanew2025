@@ -39,7 +39,7 @@ export default function LiveAssistant() {
         setSaved(result.config); setMessage('Настройки отдела сохранены');
       } else {
         const result = await request(url, 'POST', {phrase});
-        setReply(result.answer);
+        setReply(result.answer); if (result.fallback) setMessage(result.sources[0]);
       }
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Ошибка запроса'); }
     finally { setBusy(false); }
@@ -51,7 +51,7 @@ export default function LiveAssistant() {
   return <section className="space-y-5 text-sm text-slate-800">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <h2 className="flex items-center gap-2 text-xl font-semibold"><Headphones /> Суфлёр во время звонка</h2>
-      <a className="flex items-center gap-2 text-sky-700" href="/es-assistant.zip" download><Download size={17}/> Скачать расширение Chrome</a>
+      <a className="flex items-center gap-2 text-sky-700" href="/es-assistant.zip" download><Download size={17}/> Скачать расширение</a>
     </div>
     <div className="grid gap-4 lg:grid-cols-2">
       <fieldset disabled={!editable || busy} className="space-y-5 rounded-2xl border bg-white p-5">
@@ -76,9 +76,9 @@ export default function LiveAssistant() {
     </div>
     <p role="status">{busy ? 'Выполняем запрос…' : message}</p>
     <div className="space-y-2 rounded-2xl border p-5">
-      <h3 className="font-semibold">Подключение в Chrome</h3>
+      <h3 className="font-semibold">Подключение в Chrome и Яндекс Браузере</h3>
       <p>{audio ? 'Локальное распознавание GigaSTT. Проверьте звук на тестовом звонке.' : 'Доступен ручной ввод. Для звука настройте SELFHOSTED_STT_URL на сервере.'}</p>
-      <p>Распакуйте архив. На странице chrome://extensions включите режим разработчика и загрузите распакованную папку. Войдите в админку на единаясреда.рф в том же профиле.</p>
+      <p>Распакуйте архив. На странице chrome://extensions включите режим разработчика и загрузите распакованную папку. Войдите в панели расширения по почте и паролю учётной записи «Единой среды» с доступом к аналитике.</p>
       <p>В карточке Битрикс24 нажмите значок расширения. Перед запуском согласуйте обработку разговора с участниками. Завершайте сеанс после каждого звонка.</p>
     </div>
   </section>;

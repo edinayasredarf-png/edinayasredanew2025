@@ -14,3 +14,11 @@ section{padding:16px;background:#eff7ff;border-radius:16px;margin:18px 0}
 #answer{font-size:16px;white-space:pre-line}
 #lines>*{display:block;text-align:left;padding:10px;margin-bottom:8px;overflow-wrap:anywhere}
 #status{position:sticky;top:0;background:white;padding:6px 0;font-weight:600}
+
+#login{margin-top:24px;padding:18px;border-radius:20px;background:#f4f7fb}
+#login h2{margin:0;font-size:21px}
+#login input{display:block;margin-top:6px}
+#submit{background:#007eb3;color:white}
+#logout{width:auto}
+#user{overflow-wrap:anywhere}
+#speech{color:#446078}

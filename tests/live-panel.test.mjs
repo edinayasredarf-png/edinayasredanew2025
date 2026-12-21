@@ -13,7 +13,7 @@ test('Суфлёр очищает сделку, отменяет устарев�
   const env = vm.createContext({
     AbortController,AbortSignal,window:{addEventListener(){}},
     document:{getElementById:id=>elements[id]},
-    chrome:{tabs:{query:async()=>[{id:1,url:'https://demo.bitrix24.ru/crm/deal/details/52/'}],
+    chrome:{storage:{session:{get:async()=>({liveToken:'test'}),remove(){}}},tabs:{query:async()=>[{id:1,url:'https://demo.bitrix24.ru/crm/deal/details/52/'}],
       onRemoved:event,onActivated:event,onUpdated:event}},
     fetch:async(_,opts)=>opts.method==='GET'?response({config:{enabled:true,auto:false},audio:true}):
       new Promise(resolve=>{respond=resolve})
@@ -56,4 +56,33 @@ test('Голосовой детектор передаёт ограниченн�
   feed(.5,1600);
   assert.equal(packets.length,3);
   assert.ok(packets.every(x=>x.byteLength<=192000));
+});
+
+test('Вход без cookies, проверка сессии, выход и очистка пароля',async()=>{
+  const elements={};
+  for(const [,id] of readFileSync('chrome-assistant/panel.html','utf8').matchAll(/id="(\w+)"/g))
+    elements[id]={replaceChildren(){},value:''};
+  const event={addListener(){}};
+  const calls=[];
+  const env=vm.createContext({
+    AbortController,AbortSignal,window:{addEventListener(){}},
+    document:{getElementById:id=>elements[id]},
+    chrome:{tabs:{query:async()=>[{id:1,url:'https://demo.bitrix24.ru/crm/deal/details/52/'}],
+      onRemoved:event,onActivated:event,onUpdated:event}},
+    fetch:async(_,opts)=>{
+      calls.push(opts);
+      return {ok:true,json:async()=>opts.method==='POST'?{token:'mock'}:{config:{enabled:true},audio:true,name:'Тест'}};
+    }
+  });
+  await vm.runInContext(readFileSync('chrome-assistant/panel.js','utf8'),env);
+  assert.equal(elements.login.hidden,false);
+  elements.password.value='example';
+  await elements.login.onsubmit({preventDefault(){}});
+  assert.equal(elements.password.value,'');
+  assert.equal(elements.user.textContent,'Тест');
+  assert.equal(calls[1].headers.Authorization,'Bearer mock');
+  elements.logout.onclick();
+  assert.ok(calls.every(c=>c.credentials==='omit'));
+  assert.equal(calls[2].method,'DELETE');
+  assert.equal(elements.workspace.hidden,true);
 });

@@ -4,6 +4,17 @@
 <body>
 <header>единая среда <span>Суфлёр</span></header>
 <p id="status" role="status">Подключение…</p>
+<form id="login" hidden>
+<h2>Вход в Суфлёр</h2>
+<p>Используйте учётную запись «Единой среды» с доступом к речевой аналитике.</p>
+<label>Электронная почта<input id="email" type="email" required autocomplete="username"></label>
+<label>Пароль<input id="password" type="password" required autocomplete="current-password"></label>
+<button id="submit" type="submit">Войти</button>
+<small>Сеанс действует до 12 часов. Пароль в расширении не сохраняется.</small>
+</form>
+<main id="workspace" hidden>
+<div class="row"><strong id="user"></strong><button id="logout">Выйти</button></div>
+<p id="speech"></p>
 <button id="reload">Проверить подключение</button>
 <label>Номер сделки Битрикс24<input id="deal" inputmode="numeric" placeholder="Без сделки" maxlength="16"></label>
 <label class="row"><input type="checkbox" id="auto" disabled>Автоподсказки</label>
@@ -18,5 +29,6 @@
 <button id="ask" disabled>Подсказать ответ</button>
 <h3>Расшифровка</h3>
 <div id="lines"></div>
+</main>
 <script src="panel.js" type="module"></script>
 </body></html>
