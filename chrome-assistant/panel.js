@@ -6,6 +6,43 @@ let lastAuto = 0;
 const status = text => { $("status").textContent = text; };
 
 let token = "";
+let bridgeId;
+async function request(url,options) {
+  if (!chrome.runtime?.id) return fetch(url,options);
+  const target=new URL("/es-assistant.html",endpoint).href;
+  const existing=await chrome.tabs.query({url:target});
+  const tab=existing[0] || await chrome.tabs.create({url:target,active:false});
+  bridgeId=tab.id;
+  const audio=options.body instanceof ArrayBuffer;
+  let body=options.body;
+  if(audio) {
+    const bytes=new Uint8Array(body);
+    let raw="";
+    for(let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    body=btoa(raw);
+  }
+  const msg={kind:"live",login:url!==endpoint,method:options.method,body,audio,
+    type:options.headers?.["Content-Type"],site:token==="site",
+    token:token==="site"?null:options.headers?.Authorization?.slice(7)};
+  for(let i=0;i<80;i++){
+    options.signal?.throwIfAborted();
+    let result;
+    try { result=await chrome.tabs.sendMessage(bridgeId,msg); }
+    catch(e) {
+      if(!/receiving end|establish connection/i.test(e.message)) throw e;
+      await new Promise(resolve=>setTimeout(resolve,150));
+      continue;
+    }
+    if (!result || result.error) throw new Error(result?.error || "Вкладка сайта не ответила");
+    return new Response(result.status===204?null:result.text,{status:result.status});
+  }
+  throw new Error("Служебная вкладка не загрузилась. Проверьте доступ к сайту.");
+}
+$("site").onclick=async()=>{
+  token="site";
+  await connect();
+  if(token==="site") await storage?.set({liveToken:token});
+};
 const storage = chrome.storage?.session;
 function signedOut(message) {
   token = "";
@@ -21,7 +58,7 @@ $("login").onsubmit = async event=>{
   $("submit").disabled = true;
   status("Проверяем доступ…");
   try {
-    const response = await fetch(endpoint+"/login",{
+    const response = await request(endpoint+"/login",{
       method:"POST", credentials:"omit", redirect:"error", signal:AbortSignal.timeout(15000),
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})
@@ -37,12 +74,12 @@ $("login").onsubmit = async event=>{
 $("logout").onclick = ()=>{
   const headers = {Authorization:"Bearer "+token};
   signedOut("Вы вышли из Суфлёра");
-  fetch(endpoint+"/login",{method:"DELETE",credentials:"omit",redirect:"error",headers}).catch(()=>{});
+  if(headers.Authorization!=="Bearer site") request(endpoint+"/login",{method:"DELETE",credentials:"omit",redirect:"error",headers}).catch(()=>{});
 };
 
 async function api(body, audio = false) {
   const current = session;
-  const response = await fetch(endpoint, {
+  const response = await request(endpoint, {
     method: body ? "POST" : "GET",
     credentials: "omit", redirect:"error",
     signal: AbortSignal.any([session.signal, AbortSignal.timeout(25000)]),
@@ -230,15 +267,6 @@ async function initialize() {
     return;
   }
   token = (await storage?.get("liveToken").catch(()=>null))?.liveToken || "";
-  if (!token && chrome.runtime?.id) {
-    signedOut("Проверяем связь…");
-    const signal=session.signal;
-    try {
-      const probe=await fetch(endpoint+"/login",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
-      if (!signal.aborted && !$("submit").disabled) status(probe.status===400 && probe.headers.get("content-type")?.includes("application/json") ? "Сервер доступен" : "Ответ сервера HTTP "+probe.status);
-    } catch(e) { if (!signal.aborted && !$("submit").disabled) status("Нет связи с сервером · "+e.message); }
-    return;
-  }
   return connect();
 }
 initialize();
