@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Единая среда · Суфлёр",
   "description": "Подсказки менеджеру при звонке из карточки Битрикс24.",
-  "version": "0.2.2",
+  "version": "0.2.6",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
@@ -11,7 +11,8 @@
     "storage"
   ],
   "host_permissions": [
-    "https://xn--80aakbcct4b2aj7m.xn--p1ai/*"
+    "https://xn--80aakbcct4b2aj7m.xn--p1ai/*",
+    "https://oooecostroy.bitrix24.ru/*"
   ],
   "action": {
     "default_title": "Открыть суфлёр"
@@ -25,7 +26,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://xn--80aakbcct4b2aj7m.xn--p1ai/es-assistant.html"
+        "https://xn--80aakbcct4b2aj7m.xn--p1ai/es-assistant.html*"
       ],
       "js": [
         "bridge.js"

@@ -10,9 +10,11 @@ let bridgeId;
 async function request(url,options) {
   if (!chrome.runtime?.id) return fetch(url,options);
   const target=new URL("/es-assistant.html",endpoint).href;
-  const existing=await chrome.tabs.query({url:target});
-  const tab=existing[0] || await chrome.tabs.create({url:target,active:false});
-  bridgeId=tab.id;
+  const tab=bridgeId && await chrome.tabs.get(bridgeId).catch(()=>null);
+  if (!tab || tab.url?.split("?")[0]!==target) {
+    const fresh=await chrome.tabs.create({url:target+"?panel="+Date.now(),active:false});
+    bridgeId=fresh.id;
+  }
   const audio=options.body instanceof ArrayBuffer;
   let body=options.body;
   if(audio) {
@@ -24,7 +26,7 @@ async function request(url,options) {
   const msg={kind:"live",login:url!==endpoint,method:options.method,body,audio,
     type:options.headers?.["Content-Type"],site:token==="site",
     token:token==="site"?null:options.headers?.Authorization?.slice(7)};
-  for(let i=0;i<80;i++){
+  for(let i=0;i<150;i++){
     options.signal?.throwIfAborted();
     let result;
     try { result=await chrome.tabs.sendMessage(bridgeId,msg); }
@@ -122,6 +124,11 @@ function end(reason) {
   status(reason);
 }
 
+function dealNumber(url) {
+  try { return decodeURIComponent(url).match(/(?:\/crm\/deal\/details\/|[?&]any=details\/)(\d+)/i)?.[1] || ""; }
+  catch { return ""; }
+}
+
 async function connect() {
   if (!token) return signedOut("");
   $("workspace").hidden = false;
@@ -130,13 +137,15 @@ async function connect() {
   const signal = session.signal;
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+    if (signal.aborted) return;
+    $("speech").textContent="Проверка GigaSTT…";
+    tabId = tab.id;
+    const bitrix = /^https:\/\/([\w-]+\.)*bitrix24\.(ru|com|kz|by)\//i.test(tab.url || "");
+    $("deal").value = bitrix ? dealNumber(tab.url) : "";
     const {config,audio,name} = await api();
     if (signal.aborted) return;
     $("user").textContent = name;
     $("speech").textContent = audio ? "GigaSTT подключён" : "Распознавание временно недоступно";
-    tabId = tab.id;
-    $("deal").value = tab.url?.match(/\/crm\/deal\/details\/(\d+)/)?.[1] || "";
-    const bitrix = /^https:\/\/([\w-]+\.)*bitrix24\.(ru|com|kz|by)\//i.test(tab.url || "");
     allowed = config.enabled && audio && bitrix;
     $("auto").disabled = !config.auto;
     $("auto").checked = false;
@@ -144,8 +153,8 @@ async function connect() {
     $("start").disabled = !allowed;
     status(!config.enabled ? "Помощник отключён руководителем" : !bitrix ?
       "Для звука нажмите значок расширения во вкладке Битрикс24 и обновите подключение" :
-      audio ? "Готов к работе · проверьте номер сделки" : "Ручной режим · GigaSTT не настроен");
-  } catch(e) { if (!signal.aborted) status("Ошибка подключения. "+e.message); }
+      audio ? "Для расшифровки нажмите «Начать захват»" : "Ручной режим · GigaSTT не настроен");
+  } catch(e) { if (!signal.aborted) { $("speech").textContent="Нет связи с сервером"; status("Ошибка подключения. "+e.message); } }
 }
 
 async function suggest(phrase, automatic=false, prior=history) {
@@ -251,7 +260,11 @@ $("end").onclick = ()=>end("Сеанс очищен. Для нового зво�
 $("ask").onclick = ()=>suggest($("phrase").value);
 chrome.tabs.onRemoved.addListener(id=>{ if (id===tabId) end("Вкладка закрыта"); });
 chrome.tabs.onUpdated.addListener((id,change)=>{
-  if (id===tabId && (change.url || change.status==="loading")) end("Страница изменилась. Подключитесь снова.");
+  if (id!==tabId) return;
+  if (change.url && dealNumber(change.url)!==$("deal").value) {
+    end("Сделка изменилась");
+    connect();
+  } else if (change.status==="loading" && streams.length) end("Страница обновилась. Подключитесь снова.");
 });
 chrome.tabs.onActivated.addListener(({tabId:id})=>{
   if (tabId && id!==tabId) end("Вкладка сменилась. Подключитесь снова.");
