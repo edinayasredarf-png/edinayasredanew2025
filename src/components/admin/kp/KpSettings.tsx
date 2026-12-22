@@ -477,7 +477,11 @@ function OrgEditor({
       <div className="flex items-center gap-2">
         {d[field] ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={d[field]} alt={title} className="h-12 object-contain border border-gray-200 rounded bg-[#F6F7F9]" />
+          <img
+            src={field === 'signatureImage' && d[field].startsWith('/api/media/') ? d[field] + '?variant=kp-signature' : d[field]}
+            alt={title}
+            className={field === 'signatureImage' ? 'h-12 object-contain' : 'h-12 object-contain border border-gray-200 rounded bg-[#F6F7F9]'}
+          />
         ) : (
           <span className="text-xs text-gray-400">не задано</span>
         )}

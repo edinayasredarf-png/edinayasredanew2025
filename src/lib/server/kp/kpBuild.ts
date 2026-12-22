@@ -1,4 +1,5 @@
 import "server-only";
+import { transparentSignature } from "./kpSignature";
 import {
   dbGetCustomAliasValues,
   dbGetDocStyle,
@@ -30,6 +31,13 @@ async function loadMediaImage(
   try {
     const media = await dbGetEditorMedia(id);
     if (!media?.data?.length) return null;
+    if (token === "signature") {
+      try {
+        return { token, data: await transparentSignature(media.data), mime: "image/png", maxWidthPt };
+      } catch {
+        // При ошибке декодирования не теряем подпись в документе.
+      }
+    }
     return { token, data: media.data, mime: media.mimeType || "image/png", maxWidthPt };
   } catch {
     return null;

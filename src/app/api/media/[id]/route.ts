@@ -7,7 +7,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -21,6 +21,18 @@ export async function GET(
       return NextResponse.json({ error: "not found" }, { status: 404 });
     }
 
+    if (request.nextUrl.searchParams.get("variant") === "kp-signature" &&
+        row.mimeType.startsWith("image/") && row.sizeBytes <= 4 * 1024 * 1024) {
+      try {
+        const { transparentSignature } = await import("@/lib/server/kp/kpSignature");
+        const png = await transparentSignature(row.data);
+        return new NextResponse(new Uint8Array(png), {
+          headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+        });
+      } catch {
+        // Для неподдерживаемого формата показываем исходник.
+      }
+    }
     return new NextResponse(new Uint8Array(row.data), {
       status: 200,
       headers: {
