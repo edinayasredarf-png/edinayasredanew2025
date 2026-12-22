@@ -111,6 +111,7 @@ function clear() {
   $("lines").replaceChildren();
   $("answer").textContent = "Введите фразу клиента или выберите её в расшифровке.";
   $("source").textContent = $("phrase").value = "";
+  $("checkMic").disabled = $("clientOnly").disabled = false;
   $("deal").disabled = $("reload").disabled = false;
   $("start").disabled = !allowed;
 }
@@ -219,6 +220,9 @@ async function start() {
   clear();
   const signal = session.signal;
   $("start").disabled = $("deal").disabled = $("reload").disabled = true;
+  $("checkMic").disabled = $("clientOnly").disabled = true;
+  const clientOnly=$("clientOnly").checked;
+  let stage="Запуск обработки звука";
   status("Запрашиваю доступ к звуку…");
   async function acquire(audio) {
     const stream = await navigator.mediaDevices.getUserMedia({audio});
@@ -235,12 +239,28 @@ async function start() {
     await context.resume();
     await context.audioWorklet.addModule("voice.js");
     if (signal.aborted) return;
-    const mic = await acquire({echoCancellation:true,noiseSuppression:true});
-    const id = await chrome.tabCapture.getMediaStreamId({targetTabId:tabId});
+    stage="Захват вкладки Битрикс24";
+    if (!chrome.tabCapture?.getMediaStreamId) throw new Error("Браузер не поддерживает захват вкладки");
+    const id = await new Promise((resolve,reject)=>{
+      chrome.tabCapture.getMediaStreamId({targetTabId:tabId},value=>{
+        const error=chrome.runtime.lastError;
+        if(error || !value) reject(new Error(error?.message || "Нет доступа к вкладке"));
+        else resolve(value);
+      });
+    });
     if (signal.aborted) return;
     const remote = await acquire({mandatory:{chromeMediaSource:"tab",chromeMediaSourceId:id}});
+    stage="Воспроизведение звука вкладки";
     const source = context.createMediaStreamSource(remote);
     source.connect(context.destination);
+    if (clientOnly) {
+      capture("Клиент",source,signal);
+      status("● Идёт захват только звука вкладки");
+      return;
+    }
+    stage="Микрофон";
+    const mic=await acquire({echoCancellation:true,noiseSuppression:true});
+    stage="Обработка двух аудиоканалов";
     capture("Клиент",source,signal);
     capture("Менеджер",context.createMediaStreamSource(mic),signal);
 
@@ -248,11 +268,15 @@ async function start() {
   } catch(e) {
     if (!signal.aborted) {
       clear();
-      status("Нет звука. Разрешите микрофон и снова откройте расширение из вкладки звонка.");
+      const help=stage==="Микрофон" ?
+        "Нажмите «Проверить микрофон отдельно» или выберите «Только клиент»." :
+        stage==="Захват вкладки Битрикс24" ? "Откройте Суфлёр значком расширения на вкладке звонка." : "";
+      status(stage+" · "+e.name+" · "+e.message+" "+help);
     }
   }
 }
 
+$("checkMic").onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL("mic.html")});
 $("reload").onclick = connect;
 $("deal").oninput = clear;
 $("start").onclick = start;
