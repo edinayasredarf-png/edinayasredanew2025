@@ -78,10 +78,10 @@ const crm=cached(45000,async id=>{
   const extra:Row={};
   for(const [key,value] of Object.entries(card)){
     const label=fields[key]?.formLabel;
-    if(!key.startsWith("UF_")||!label||!value||!/предмет|потребност|услуг|проект|объ[её]м|площад|количеств|регион|бюджет|услови|причин|срок|результат|продукт|приоритет|тендер|следующ|возражен|задач|тип клиента/i.test(label)) continue;
+    if(!key.startsWith("UF_")||!label||!value||!/предмет|потребност|услуг|проект|объ[её]м|площад|количеств|регион|бюджет|услови|причин|срок|результат|продукт|приоритет|тендер|следующ|возражен|задач|тип клиента|тип сделки|сегментац|договор подписан|дата отправки КП|причина отложенного/i.test(label)) continue;
     extra[label]=fields[key]?.items?.find(i=>String(i.ID)===String(value))?.VALUE??String(value).slice(0,400);
   }
-  return {owner:card.ASSIGNED_BY_ID,subject:card.TITLE,stage:card.STAGE_ID,company,amount:card.OPPORTUNITY,currency:card.CURRENCY_ID,
+  return {contactKnown:Number(card.CONTACT_ID)>0,closed:card.CLOSED==="Y",owner:card.ASSIGNED_BY_ID,subject:card.TITLE,stage:card.STAGE_ID,company,amount:card.OPPORTUNITY,currency:card.CURRENCY_ID,
     created:card.DATE_CREATE,updated:card.DATE_MODIFY,source:card.SOURCE_DESCRIPTION,notes:card.COMMENTS?.slice(0,1600),extra,
     comments:comments?.slice(0,15).map(c=>[c.CREATED,c.COMMENT?.slice(0,500)]),
     activities:activities?.slice(0,20).map(a=>[a.CREATED,a.SUBJECT,a.DESCRIPTION?.slice(0,320),a.COMPLETED,a.DEADLINE])};
