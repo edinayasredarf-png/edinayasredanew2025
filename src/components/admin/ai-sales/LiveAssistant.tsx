@@ -21,6 +21,7 @@ export default function LiveAssistant() {
   const [editable, setEditable] = useState(false);
   const [audio, setAudio] = useState(false);
   const [phrase, setPhrase] = useState('У нас уже есть реестр в Excel. Зачем нам ваша система?');
+  const [deal,setDeal] = useState('');
   const [reply, setReply] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,8 +39,14 @@ export default function LiveAssistant() {
         const result = await request(url, 'PUT', draft);
         setSaved(result.config); setMessage('Настройки отдела сохранены');
       } else {
-        const result = await request(url, 'POST', {phrase});
-        setReply(result.answer); if (result.fallback) setMessage(result.sources[0]);
+        const result = await request(url, 'POST', {phrase,deal});
+        setReply([result.answer,result.coach && "Следующий шаг · "+result.coach].filter(Boolean).join("\n"));
+        setMessage(result.sources.join(" · "));
+        if(result.canSearch){
+          const extra=await request(url,'POST',{phrase,deal,research:true}).catch(()=>null);
+          if(extra?.answer&&!extra.fallback) setReply(prev=>prev+"\n\nС интернет-источниками\n"+extra.answer+"\n"+extra.sources.at(-1));
+          else setReply(prev=>prev+"\nИнтернет не дал подтверждения");
+        }
       }
     } catch (e) { setMessage(e instanceof Error ? e.message : 'Ошибка запроса'); }
     finally { setBusy(false); }
@@ -59,7 +66,7 @@ export default function LiveAssistant() {
         <label className="flex gap-2"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>Разрешить помощника для отдела</label>
         <label className="block">Скрипт разговора
           <select className="mt-2 block w-full rounded-lg border p-3" value={draft.script} onChange={e=>setDraft({...draft,script:e.target.value})}>
-            <option value="">Только база знаний и контекст сделки</option>
+            <option value="">Автоматически по отделу и этапу сделки</option>
             {scripts.map(s=><option key={s.id} value={s.id}>{[s.departmentName,s.name].filter(Boolean).join(' · ')}</option>)}
           </select>
         </label>
@@ -68,10 +75,11 @@ export default function LiveAssistant() {
       </fieldset>
       <div className="space-y-4 rounded-2xl bg-slate-50 p-5">
         <h3 className="text-base font-semibold">Проверить подсказку</h3>
-        <textarea aria-label="Реплика клиента" className="w-full rounded-xl border p-3" rows={3} value={phrase} maxLength={900} onChange={e=>setPhrase(e.target.value)}/>
+        <input aria-label="Номер сделки Битрикс24" placeholder="Номер сделки Битрикс24 (необязательно)" className="w-full rounded-xl border p-3" value={deal} disabled={busy} onChange={e=>setDeal(e.target.value.replace(/\D/g,"").slice(0,16))}/>
+        <textarea disabled={busy} aria-label="Реплика клиента" className="w-full rounded-xl border p-3" rows={3} value={phrase} maxLength={900} onChange={e=>setPhrase(e.target.value)}/>
         <button className={button} disabled={!saved?.enabled || changed || busy || !phrase.trim()} onClick={()=>submit(false)}>Получить ответ</button>
         {(!saved?.enabled || changed) && <p>Для проверки включите помощника и сохраните настройки.</p>}
-        <p aria-live="polite">{reply}</p>
+        <p className="whitespace-pre-line break-words" aria-live="polite">{reply}</p>
       </div>
     </div>
     <p role="status">{busy ? 'Выполняем запрос…' : message}</p>

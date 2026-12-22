@@ -166,11 +166,45 @@ async function suggest(phrase, automatic=false, prior=history, started=Date.now(
   $("source").textContent = "";
   $("answer").textContent = "Подбираю ответ…";
   try {
-    const data = await api({phrase:phrase.slice(0,900), automatic, deal:$("deal").value.trim(),
-      history:prior.map(x=>x.role+" — "+x.text).join("\n").slice(-2400)});
+    const payload = {phrase:phrase.slice(0,900), automatic, deal:$("deal").value.trim(),
+      history:prior.map(x=>x.role+" — "+x.text).join("\n").slice(-2400)};
+    const data = await api(payload);
     if (revision !== id) return;
     $("answer").textContent = data.answer;
     $("source").textContent = [data.model && "ИИ · "+data.model,((Date.now()-started)/1000).toFixed(1)+" с",data.subject,...data.sources].filter(Boolean).join(" · ");
+    if(data.coach){
+      const tip=document.createElement("p");
+      tip.textContent="Следующий шаг · "+data.coach;
+      $("answer").append(tip);
+    }
+    if(data.canSearch){
+      const initial=$("source").textContent;
+      $("source").textContent=initial+" · Ищу в интернете…";
+      const result=await api({...payload,research:true}).catch(()=>null);
+      if(revision!==id) return;
+      if(!result?.answer || result.fallback) {
+        $("source").textContent=initial+" · Интернет не дал подтверждения";
+        return;
+      }
+      $("source").textContent=initial;
+      const more=document.createElement("details");
+      const heading=document.createElement("summary");
+      heading.textContent="Ответ с интернет-источниками";
+      const body=document.createElement("p");
+      body.textContent=result.answer;
+      const urls=document.createElement("small");
+      for(const url of result.sources.at(-1).split(" · ")){
+        if(!url.startsWith("https://")) continue;
+        const link=document.createElement("a");
+        link.href=url;
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        link.textContent=new URL(url).hostname+" ";
+        urls.append(link);
+      }
+      more.append(heading,body,urls);
+      $("source").append(more);
+    }
   } catch(e) { if (revision === id) $("answer").textContent = e.message; }
 }
 
