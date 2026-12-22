@@ -134,22 +134,38 @@ async function prepare(id:string,entry:Entry){
 }
 
 export function passages(files:FileText[],phrase:string){
-  const keys=[...new Set(phrase.toLowerCase().match(/[а-яёa-z0-9]{4,}/gi)?.filter(x=>!/^(какие|сколько|какой|указано|документ|есть|предложении)$/.test(x)).map(x=>x.slice(0,5)))];
+  const keys=[...new Set(phrase.toLowerCase().match(/[а-яёa-z0-9]{4,}/gi)?.filter(x=>!/^(какие|сколько|какой|какая|скажите|пожалуйста|добрый|спасибо|нашей|вашей|можете|можно|будет|клиент|указано|документ|есть|предложении)$/.test(x)).map(x=>x.slice(0,5)))];
   const focus=[/стоим|цен|сумм|сколько|оплат|ндс/i,/срок|дней|дн[яе]|этап|когда|дат[ау]/i,/объ[её]м|площ|гектар|количеств|шт\.|единиц/i,/требован|состав|работ|результат|переда/i].filter(r=>r.test(phrase));
   return files.flatMap(file=>{
+    const {kind}=overview(file);
     const candidates=file.parts.flatMap(({page,text})=>{
       const clean=text.replace(/\s+/g," ").trim();
       return Array.from({length:Math.ceil(clean.length/520)},(_,i)=>{
         const excerpt=clean.slice(i*520,i*520+680);
         const score=keys.reduce((a,k)=>a+Number(excerpt.toLowerCase().includes(k)),0)+focus.filter(r=>r.test(excerpt)).length*4;
-        return {name:file.name,page,excerpt,score,scan:file.scan};
+        return {kind,name:file.name,page,excerpt,score,scan:file.scan};
       });
     });
     return candidates.sort((a,b)=>b.score-a.score).slice(0,2);
   }).sort((a,b)=>b.score-a.score).slice(0,6);
 }
 
-// Only called after contextFor has checked the current user's access.
+
+// The panel can show more evidence than the model receives.
+export function gatewayFragments(parts:ReturnType<typeof passages>,phrase:string,base:string,model:string){
+  if(!/^gemini\//.test(model)||!/^https:\/\/api\.timeweb\.ai(?:\/|$)/i.test(base.trim())) return [];
+  const tz=/(?:^|[^а-я])тз(?:$|[^а-я])|тех(?:ническ[а-я]+)?\s*задан/i.test(phrase);
+  const kp=/(?:^|[^а-я])кп(?:$|[^а-я])|коммерческ[а-я]+\s+предложен/i.test(phrase);
+  const relevant=parts.filter(p=>p.kind!=="Документ" && (tz===kp || p.kind===(tz?"ТЗ":"КП")));
+  const matches=relevant.filter(p=>p.score>0);
+  const selected=matches.length?matches:(tz||kp)&&/что|суть|кратко|обзор|расскаж|содерж|предусмотр/i.test(phrase)?relevant.slice(0,2):[];
+  return selected.slice(0,3).map(({kind,page,scan,excerpt})=>({
+    kind,page:page||undefined,scan:Boolean(scan),
+    excerpt:excerpt.replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|\+7(?:[\s()-]*\d){10}/gi,"[скрыто]").slice(0,680)
+  }));
+}
+
+ // Only called after contextFor has checked the current user's access.
 export function dealDocuments(id:string,updated:string,phrase:string){
   const key=id+":"+updated;
   for(const [k,v] of cache) if(v.expires<Date.now()) cache.delete(k);

@@ -33,8 +33,9 @@ test('Онлайн учитывает скрипт отдела, пропуск,
       assert.equal(d,'sales');assert.equal(k,'offer');
       return {id:'s',version:2,name:'КП',steps:[{title:'Проверить срок'}]};
     }},
+    [base+'liveDocuments']:{dealDocuments:()=>({parts:[],labels:['private'],pending:false}),gatewayFragments:()=>[{kind:'КП',excerpt:'Только фрагмент'}]},
     [base+'liveContext']:{terms:()=>[],knowledge:async()=>[{title:'Тарифы',content:'Год'}],published:async()=>[],publicQuery:()=>'',contextFor:async()=>({
-      card:{},stageKey:'offer',calls:[{script_id:'s',script_version:2,steps:[{title:'Срок',completed:false},{title:'Бюджет',completed:true}],promises:['Прислать КП']}],quotes:['в июне']
+      card:{updated:'now'},stageKey:'offer',calls:[{script_id:'s',script_version:2,steps:[{title:'Срок',completed:false},{title:'Бюджет',completed:true}],promises:['Прислать КП']}],quotes:['в июне']
     })},
     '@/lib/ai/gatewayChat':{gatewayChat:async o=>{sent=JSON.parse(o.user);return {text:'Да. ||| Согласуйте дату'}}}
   });
@@ -44,6 +45,8 @@ test('Онлайн учитывает скрипт отдела, пропуск,
   assert.deepEqual(sent.deal.calls[0].skipped,['Срок']);
   assert.match(sent.deal.calls[0].coaching,/Прислать КП/);
   assert.deepEqual(sent.deal.quotes,['в июне']);
+  assert.equal(sent.attachments[0].excerpt,'Только фрагмент');
+  assert.ok(!JSON.stringify(sent).includes('private'));
   assert.equal(sent.knowledge[0].content,'Год');
 });
 
@@ -84,4 +87,15 @@ test('Отличает ТЗ от КП и извлекает сроки, площ
   assert.equal(info.kind,'ТЗ');
   assert.equal(info.facts.length,3);
   assert.match(info.facts[1],/15 рабочих дней.*стр. 2/);
+});
+
+test('Только релевантные ТЗ и КП для Gemini в Timeweb, без ссылок и имён файлов',()=>{
+  const {gatewayFragments,passages}=load('src/lib/server/aiSales/liveDocuments.ts',{'node:util':{promisify:()=>null}});
+  const parts=passages(['КП клиент.pdf','ТЗ.pdf','Счёт.pdf'].map(name=>({name,parts:[{page:2,text:'Стоимость 52000 руб. test@example.org https://example.org/secret'}]})),'Стоимость по КП');
+  const pick=(q,url='https://api.timeweb.ai/v1',model='gemini/test')=>gatewayFragments(parts,q,url,model);
+  assert.deepEqual(pick('Цена по КП'),[{kind:'КП',page:2,scan:false,excerpt:'Стоимость 52000 руб. [скрыто] [скрыто]'}]);
+  assert.equal(pick('Стоимость').length,2);
+  assert.deepEqual(pick('Цена','https://api.timeweb.ai.other.invalid'),[]);
+  assert.deepEqual(pick('Цена',undefined,'other/model'),[]);
+  assert.deepEqual(gatewayFragments(parts.map(p=>({...p,score:0})),'Алло','https://api.timeweb.ai/v1','gemini/test'),[]);
 });
