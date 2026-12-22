@@ -11,7 +11,7 @@ test('Суфлёр очищает сделку, отменяет устарев�
   let respond;
   const response = data=>({ok:true,json:async()=>data});
   const env = vm.createContext({
-    AbortController,AbortSignal,window:{addEventListener(){}},
+    AbortController,AbortSignal,clearTimeout,setTimeout,window:{addEventListener(){}},
     document:{getElementById:id=>elements[id]},
     chrome:{storage:{session:{get:async()=>({liveToken:'test'}),remove(){}}},tabs:{query:async()=>[{id:1,url:'https://demo.bitrix24.ru/crm/deal/details/52/'}],
       onRemoved:event,onActivated:event,onUpdated:event}},
@@ -50,7 +50,9 @@ test('Голосовой детектор передаёт ограниченн�
   feed(0,200);
   assert.equal(packets.length,0);
   feed(.5,40);
-  feed(0,100);
+  feed(0,39);
+  assert.equal(packets.length,0);
+  feed(0,1);
   assert.equal(packets.length,1);
   assert.ok(packets[0].includes(16384));
   feed(.5,1600);
@@ -65,7 +67,7 @@ test('Вход без cookies, проверка сессии, выход и оч
   const event={addListener(){}};
   const calls=[];
   const env=vm.createContext({
-    AbortController,AbortSignal,window:{addEventListener(){}},
+    AbortController,AbortSignal,clearTimeout,setTimeout,window:{addEventListener(){}},
     document:{getElementById:id=>elements[id]},
     chrome:{tabs:{query:async()=>[{id:1,url:'https://demo.bitrix24.ru/crm/deal/details/52/'}],
       onRemoved:event,onActivated:event,onUpdated:event}},

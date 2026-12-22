@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const endpoint = "https://xn--80aakbcct4b2aj7m.xn--p1ai/api/ai-sales/live";
 let session = new AbortController();
 let streams = [], context, tabId, history = [], revision = 0, allowed = false;
-let lastAuto = 0;
+let lastAuto = 0, autoTimer;
 const status = text => { $("status").textContent = text; };
 
 let token = "";
@@ -107,6 +107,7 @@ function clear() {
   context = null;
   history = [];
   revision++;
+  clearTimeout(autoTimer);
   lastAuto = 0;
   $("lines").replaceChildren();
   $("answer").textContent = "Введите фразу клиента или выберите её в расшифровке.";
@@ -158,8 +159,9 @@ async function connect() {
   } catch(e) { if (!signal.aborted) { $("speech").textContent="Нет связи с сервером"; status("Ошибка подключения. "+e.message); } }
 }
 
-async function suggest(phrase, automatic=false, prior=history) {
+async function suggest(phrase, automatic=false, prior=history, started=Date.now()) {
   if (!phrase.trim()) return;
+  if (!automatic) clearTimeout(autoTimer);
   const id = ++revision;
   $("source").textContent = "";
   $("answer").textContent = "Подбираю ответ…";
@@ -168,11 +170,11 @@ async function suggest(phrase, automatic=false, prior=history) {
       history:prior.map(x=>x.role+" — "+x.text).join("\n").slice(-2400)});
     if (revision !== id) return;
     $("answer").textContent = data.answer;
-    $("source").textContent = [data.model && "ИИ · "+data.model,data.subject,...data.sources].filter(Boolean).join(" · ");
+    $("source").textContent = [data.model && "ИИ · "+data.model,((Date.now()-started)/1000).toFixed(1)+" с",data.subject,...data.sources].filter(Boolean).join(" · ");
   } catch(e) { if (revision === id) $("answer").textContent = e.message; }
 }
 
-function append(role,text,time) {
+function append(role,text,time,started=Date.now()) {
   if (!text.trim()) return;
   const entry = {role,text,time};
   history.push(entry);
@@ -184,10 +186,17 @@ function append(role,text,time) {
     line.onclick = () => suggest(item.text,false,history.slice(0,index));
     return line;
   }).reverse());
-  if (role === "Клиент" && history.at(-1) === entry && $("auto").checked && Date.now()-lastAuto > 12000) {
-    lastAuto = Date.now();
-    suggest(text,true,history.slice(0,-1));
-  }
+  if (history.at(-1) !== entry) return;
+  clearTimeout(autoTimer);
+  if (role !== "Клиент" || !$("auto").checked || text.trim().length<4) return;
+  const send = ()=>{
+    if (!$("auto").checked || history.at(-1)!==entry) return;
+    lastAuto=Date.now();
+    suggest(text,true,history.slice(0,-1),started);
+  };
+  const wait=lastAuto+1500-Date.now();
+  if (wait>0) autoTimer=setTimeout(send,wait);
+  else send();
 }
 
 function capture(role,source,signal) {
@@ -201,12 +210,13 @@ function capture(role,source,signal) {
       status("● Захват активен · пропущен фрагмент из-за нагрузки");
       return;
     }
-    const time = Date.now()-data.length/16;
+    const started = Date.now();
+    const time = started-data.length/16;
     pending++;
     try {
       const {text} = await api(data.buffer,true);
       if (!signal.aborted) {
-        append(role,text,time);
+        append(role,text,time,started);
         status("● Захват активен · GigaSTT");
       }
     } catch(e) {

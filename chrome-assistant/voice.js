@@ -14,7 +14,7 @@ class Voice extends AudioWorkletProcessor {
       this.silence = 0;
     } else this.silence += channel.length;
     for (const x of channel) this.samples[this.size++] = Math.max(-32768, Math.min(32767,x*32768));
-    if (this.size >= 95872 || this.silence > 8800) {
+    if (this.size >= 95872 || this.silence >= 5120) {
       if (this.voiced >= 1024) {
         const pcm = this.samples.slice(0,this.size);
         this.port.postMessage(pcm,[pcm.buffer]);
