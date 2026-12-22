@@ -97,7 +97,42 @@ async function api(body, audio = false) {
   return result;
 }
 
+let fileTimer, lastTopic="";
+function showParts(data,phrase){
+  const parts=data.parts;
+      $("quotes").replaceChildren(...parts.map(part=>{
+        const el=document.createElement("p");
+        el.textContent=part.name+(part.page?" · стр. "+part.page:"")+(part.scan?" · сверьте цифры со сканом":"")+"\n"+part.excerpt;
+        return el;
+      }));
+      $("extracts").hidden=!parts.length;
+      $("extracts").open=/тз|кп|документ|задани|предложени|смет/i.test(phrase);
+}
+
+function displayFiles(data){
+  $("files").textContent=[data.pending?"Читаю вложения…":"Документы",...data.labels].join(" · ");
+}
+async function prepareFiles(){
+  const deal=$("deal").value.trim();
+  if(!deal || $("ask").disabled) return;
+  const signal=session.signal;
+  $("files").textContent="Проверяю вложения…";
+  try{
+    const topic=lastTopic;
+    const data=await api({documents:true,deal,topic});
+    if(signal.aborted || deal!==$("deal").value.trim()) return;
+    displayFiles(data);
+    if(topic && topic===lastTopic && data.parts?.length) showParts(data,topic);
+    if(data.pending) fileTimer=setTimeout(prepareFiles,3500);
+  }catch{if(!signal.aborted) $("files").textContent="Не удалось проверить документы"}
+}
+
 function clear() {
+  lastTopic="";
+  clearTimeout(fileTimer);
+  $("files").textContent="";
+  $("extracts").hidden=true;
+  $("quotes").replaceChildren();
   session.abort();
   session = new AbortController();
 
@@ -152,6 +187,7 @@ async function connect() {
     $("auto").disabled = !config.auto;
     $("auto").checked = false;
     $("ask").disabled = !config.enabled;
+    if(tab?.url?.startsWith("https://oooecostroy.bitrix24.ru/")) void prepareFiles();
      $("pick").disabled = $("start").disabled = !allowed;
     status(!config.enabled ? "Помощник отключён руководителем" : !bitrix ?
       "Для звука нажмите значок расширения во вкладке Битрикс24 и обновите подключение" :
@@ -162,8 +198,10 @@ async function connect() {
 async function suggest(phrase, automatic=false, prior=history, started=Date.now()) {
   if (!phrase.trim()) return;
   if (!automatic) clearTimeout(autoTimer);
+  lastTopic=phrase;
   const id = ++revision;
   $("source").textContent = "";
+  $("extracts").hidden=true;
   $("answer").textContent = "Подбираю ответ…";
   try {
     const payload = {phrase:phrase.slice(0,900), automatic, deal:$("deal").value.trim(),
@@ -172,6 +210,14 @@ async function suggest(phrase, automatic=false, prior=history, started=Date.now(
     if (revision !== id) return;
     $("answer").textContent = data.answer;
     $("source").textContent = [data.model && "ИИ · "+data.model,((Date.now()-started)/1000).toFixed(1)+" с",data.subject,...data.sources].filter(Boolean).join(" · ");
+    if(data.documents){
+      displayFiles(data.documents);
+      showParts(data.documents,phrase);
+      if(data.documents.pending) {
+        clearTimeout(fileTimer);
+        fileTimer=setTimeout(prepareFiles,2500);
+      }
+    }
     if(data.coach){
       const tip=document.createElement("p");
       tip.textContent="Следующий шаг · "+data.coach;
@@ -263,6 +309,7 @@ async function start(manual=false) {
   if (!allowed || !tabId) return;
   clear();
   const signal = session.signal;
+  void prepareFiles();
    $("pick").disabled = $("start").disabled = $("deal").disabled = $("reload").disabled = true;
   $("checkMic").disabled = $("clientOnly").disabled = true;
   const clientOnly=$("clientOnly").checked;
@@ -347,7 +394,7 @@ async function start(manual=false) {
 
 $("checkMic").onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL("mic.html")});
 $("reload").onclick = connect;
-$("deal").oninput = clear;
+$("deal").oninput = ()=>{ clear(); fileTimer=setTimeout(prepareFiles,650); };
 $("start").onclick = ()=>start();
 $("pick").onclick = ()=>start(true);
 $("end").onclick = ()=>end("Сеанс очищен. Для нового звонка обновите подключение.");

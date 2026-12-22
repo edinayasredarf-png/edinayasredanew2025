@@ -34,7 +34,7 @@ test('Онлайн учитывает скрипт отдела, пропуск,
       return {id:'s',version:2,name:'КП',steps:[{title:'Проверить срок'}]};
     }},
     [base+'liveContext']:{terms:()=>[],knowledge:async()=>[{title:'Тарифы',content:'Год'}],published:async()=>[],publicQuery:()=>'',contextFor:async()=>({
-      stageKey:'offer',calls:[{script_id:'s',script_version:2,steps:[{title:'Срок',completed:false},{title:'Бюджет',completed:true}],promises:['Прислать КП']}],quotes:['в июне']
+      card:{},stageKey:'offer',calls:[{script_id:'s',script_version:2,steps:[{title:'Срок',completed:false},{title:'Бюджет',completed:true}],promises:['Прислать КП']}],quotes:['в июне']
     })},
     '@/lib/ai/gatewayChat':{gatewayChat:async o=>{sent=JSON.parse(o.user);return {text:'Да. ||| Согласуйте дату'}}}
   });
@@ -45,4 +45,43 @@ test('Онлайн учитывает скрипт отдела, пропуск,
   assert.match(sent.deal.calls[0].coaching,/Прислать КП/);
   assert.deepEqual(sent.deal.quotes,['в июне']);
   assert.equal(sent.knowledge[0].content,'Год');
+});
+
+test('Принимаем только файловый метод своего портала',()=>{
+  const {fileUrl}=load('src/lib/server/aiSales/liveDocuments.ts',{'node:util':{promisify:()=>null}});
+  const host='https://demo.bitrix24.ru';
+  const path='/rest/1/test/crm.controller.item.getFile/?token=demo';
+  assert.equal(fileUrl(path,host).origin,host);
+  for(const url of ['https://outside.invalid'+path,'/rest/1/test/crm.deal.get/?token=demo',path.split('?')[0]])
+    assert.throws(()=>fileUrl(url,host));
+});
+
+test('Для вопроса о цене находит сумму с указанием страницы',()=>{
+  const {passages}=load('src/lib/server/aiSales/liveDocuments.ts',{'node:util':{promisify:()=>null}});
+  const parts=passages([{name:'КП.pdf',parts:[{page:1,text:'Состав работ'},{page:2,text:'Стоимость 45 000 рублей'}]}],'Сколько стоит?');
+  assert.equal(parts[0].page,2);
+  assert.equal(parts[0].name,'КП.pdf');
+});
+
+test('Без доступа к карточке вложения не загружаются',async()=>{
+  const {z}=await import('zod/v4');
+  let started=false;
+  const {POST}=load('src/app/api/ai-sales/live/route.ts',{
+    'zod/v4':{z},'next/server':{NextResponse:{json:v=>v}},
+    '@/lib/server/aiSales/liveAuth':{liveAccess:async()=>({role:'manager'})},
+    '@/lib/server/aiSales/settingsDb':{getSettingValue:async()=>({enabled:true})},
+    '@/lib/server/aiSales/liveContext':{documentVersion:async()=>null},
+    '@/lib/server/aiSales/liveDocuments':{dealDocuments:()=>{started=true}}
+  });
+  const result=await POST({headers:new Headers({'content-type':'application/json'}),json:async()=>({documents:true,deal:'52'})});
+  assert.equal(started,false);
+  assert.match(result.labels[0],/Нет доступа/);
+});
+
+test('Отличает ТЗ от КП и извлекает сроки, площадь и цену',()=>{
+  const {overview}=load('src/lib/server/aiSales/liveDocuments.ts',{'node:util':{promisify:()=>null}});
+  const info=overview({name:'Файл КП.pdf',parts:[{page:2,text:'Техническое задание. Площадь 25 га. Срок 15 рабочих дней. Итого 250 000 руб.'}]});
+  assert.equal(info.kind,'ТЗ');
+  assert.equal(info.facts.length,3);
+  assert.match(info.facts[1],/15 рабочих дней.*стр. 2/);
 });

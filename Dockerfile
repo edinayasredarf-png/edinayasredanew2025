@@ -13,6 +13,7 @@ RUN --mount=type=secret,id=public_env,target=/app/.env.production \
     npx next build
 
 FROM node:22-bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG RELEASE_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000

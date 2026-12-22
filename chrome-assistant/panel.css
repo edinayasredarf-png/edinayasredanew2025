@@ -22,3 +22,7 @@ section{padding:16px;background:#eff7ff;border-radius:16px;margin:18px 0}
 #logout{width:auto}
 #user{overflow-wrap:anywhere}
 #speech{color:#446078}
+#files,#extracts{overflow-wrap:anywhere}
+#extracts{padding:10px;background:#f4f7fb;border-radius:12px}
+#extracts summary{cursor:pointer;color:#006b99}
+#quotes{max-height:240px;overflow:auto;white-space:pre-line;font-size:13px}

@@ -88,7 +88,7 @@ const crm=cached(45000,async id=>{
 });
 const labels=cached(3600000,async()=> (await bitrixCall<Record<string,{formLabel?:string;items?:Row[]}>>("crm.deal.fields",{})).result);
 
-export async function contextFor(id:string,user:{role:string;email:string},query:string){
+async function allowedDeal(id:string,user:{role:string;email:string}){
   const pool=getTimewebPool();
   const manager=user.role==="manager";
   const owner=manager?(await pool.query(
@@ -103,6 +103,18 @@ export async function contextFor(id:string,user:{role:string;email:string},query
   if(!fresh&&!stored) return null;
   if(manager && !fresh?.owner) return null;
   if(manager && String(fresh?.owner??stored?.bitrix_user_id)!==String(owner)) return null;
+  return {fresh,stored,owner,pool};
+}
+
+export async function documentVersion(id:string,user:{role:string;email:string}){
+  const access=await allowedDeal(id,user);
+  return access?.fresh?.updated??null;
+}
+
+export async function contextFor(id:string,user:{role:string;email:string},query:string){
+  const access=await allowedDeal(id,user);
+  if(!access) return null;
+  const {fresh,stored,owner,pool}=access;
   const [stage,calls,quotes]=await Promise.all([
     resolveDealStage(fresh?.stage??stored?.stage_id),
     pool.query(`select c.started_at, left(a.summary,650) summary,
