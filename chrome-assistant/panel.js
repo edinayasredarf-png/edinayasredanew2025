@@ -113,7 +113,7 @@ function clear() {
   $("source").textContent = $("phrase").value = "";
   $("checkMic").disabled = $("clientOnly").disabled = false;
   $("deal").disabled = $("reload").disabled = false;
-  $("start").disabled = !allowed;
+   $("pick").disabled = $("start").disabled = !allowed;
 }
 
 function end(reason) {
@@ -121,7 +121,7 @@ function end(reason) {
   allowed = false;
   tabId = null;
   $("deal").value = "";
-  $("start").disabled = $("ask").disabled = true;
+   $("pick").disabled = $("start").disabled = $("ask").disabled = true;
   status(reason);
 }
 
@@ -151,7 +151,7 @@ async function connect() {
     $("auto").disabled = !config.auto;
     $("auto").checked = false;
     $("ask").disabled = !config.enabled;
-    $("start").disabled = !allowed;
+     $("pick").disabled = $("start").disabled = !allowed;
     status(!config.enabled ? "Помощник отключён руководителем" : !bitrix ?
       "Для звука нажмите значок расширения во вкладке Битрикс24 и обновите подключение" :
       audio ? "Для расшифровки нажмите «Начать захват»" : "Ручной режим · GigaSTT не настроен");
@@ -168,7 +168,7 @@ async function suggest(phrase, automatic=false, prior=history) {
       history:prior.map(x=>x.role+" — "+x.text).join("\n").slice(-2400)});
     if (revision !== id) return;
     $("answer").textContent = data.answer;
-    $("source").textContent = [data.subject,...data.sources].filter(Boolean).join(" · ");
+    $("source").textContent = [data.model && "ИИ · "+data.model,data.subject,...data.sources].filter(Boolean).join(" · ");
   } catch(e) { if (revision === id) $("answer").textContent = e.message; }
 }
 
@@ -215,17 +215,19 @@ function capture(role,source,signal) {
   };
 }
 
-async function start() {
+async function start(manual=false) {
   if (!allowed || !tabId) return;
   clear();
   const signal = session.signal;
-  $("start").disabled = $("deal").disabled = $("reload").disabled = true;
+   $("pick").disabled = $("start").disabled = $("deal").disabled = $("reload").disabled = true;
   $("checkMic").disabled = $("clientOnly").disabled = true;
   const clientOnly=$("clientOnly").checked;
   let stage="Запуск обработки звука";
   status("Запрашиваю доступ к звуку…");
   async function acquire(audio) {
-    const stream = await navigator.mediaDevices.getUserMedia({audio});
+    return trackStream(await navigator.mediaDevices.getUserMedia({audio}));
+  }
+  function trackStream(stream) {
     if (signal.aborted) {
       stream.getTracks().forEach(t=>t.stop());
       throw new Error("Сеанс завершён");
@@ -236,23 +238,41 @@ async function start() {
   }
   try {
     context = new AudioContext({sampleRate:16000});
-    await context.resume();
-    await context.audioWorklet.addModule("voice.js");
-    if (signal.aborted) return;
+    const resume=context.resume();
     stage="Захват вкладки Битрикс24";
-    if (!chrome.tabCapture?.getMediaStreamId) throw new Error("Браузер не поддерживает захват вкладки");
-    const id = await new Promise((resolve,reject)=>{
-      chrome.tabCapture.getMediaStreamId({targetTabId:tabId},value=>{
-        const error=chrome.runtime.lastError;
-        if(error || !value) reject(new Error(error?.message || "Нет доступа к вкладке"));
-        else resolve(value);
+    let remote;
+    if (manual) {
+      const chosen=await navigator.mediaDevices.getDisplayMedia({
+        video:{displaySurface:"browser"},audio:true,monitorTypeSurfaces:"exclude",
+        systemAudio:"exclude",surfaceSwitching:"exclude"
       });
-    });
-    if (signal.aborted) return;
-    const remote = await acquire({mandatory:{chromeMediaSource:"tab",chromeMediaSourceId:id}});
+      const surface=chosen.getVideoTracks()[0]?.getSettings().displaySurface;
+      chosen.getVideoTracks().forEach(t=>t.stop());
+      if (surface!=="browser" || !chosen.getAudioTracks().length) {
+        chosen.getTracks().forEach(t=>t.stop());
+        throw new Error("Выберите именно вкладку звонка и включите передачу звука.");
+      }
+      remote=trackStream(chosen);
+    } else {
+      if (!chrome.tabCapture?.getMediaStreamId) throw new Error("Нет доступа к вкладке");
+      const id = await new Promise((resolve,reject)=>{
+        chrome.tabCapture.getMediaStreamId({targetTabId:tabId},value=>{
+          const error=chrome.runtime.lastError;
+          if(error || !value) reject(new Error(error?.message || "Нет доступа к вкладке"));
+          else resolve(value);
+        });
+      });
+      if (signal.aborted) return;
+      remote = await acquire({mandatory:{chromeMediaSource:"tab",chromeMediaSourceId:id}});
+    }
+    await resume;
+    if(signal.aborted) return;
     stage="Воспроизведение звука вкладки";
     const source = context.createMediaStreamSource(remote);
-    source.connect(context.destination);
+    if (!manual) source.connect(context.destination);
+    stage="Загрузка обработки звука";
+    await context.audioWorklet.addModule("voice.js");
+    if (signal.aborted) return;
     if (clientOnly) {
       capture("Клиент",source,signal);
       status("● Идёт захват только звука вкладки");
@@ -268,9 +288,14 @@ async function start() {
   } catch(e) {
     if (!signal.aborted) {
       clear();
+      if(stage==="Захват вкладки Битрикс24") {
+        status(manual ? "Звук не получен. Выберите вкладку Битрикс24 с передачей звука. "+e.name :
+          "Браузер не разрешил автоматический захват. Нажмите «Выбрать вкладку со звуком».");
+        return;
+      }
       const help=stage==="Микрофон" ?
         "Нажмите «Проверить микрофон отдельно» или выберите «Только клиент»." :
-        stage==="Захват вкладки Битрикс24" ? "Откройте Суфлёр значком расширения на вкладке звонка." : "";
+        "";
       status(stage+" · "+e.name+" · "+e.message+" "+help);
     }
   }
@@ -279,7 +304,8 @@ async function start() {
 $("checkMic").onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL("mic.html")});
 $("reload").onclick = connect;
 $("deal").oninput = clear;
-$("start").onclick = start;
+$("start").onclick = ()=>start();
+$("pick").onclick = ()=>start(true);
 $("end").onclick = ()=>end("Сеанс очищен. Для нового звонка обновите подключение.");
 $("ask").onclick = ()=>suggest($("phrase").value);
 chrome.tabs.onRemoved.addListener(id=>{ if (id===tabId) end("Вкладка закрыта"); });

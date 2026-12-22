@@ -88,11 +88,11 @@ export async function POST(req: NextRequest) {
         summary:String(detail?.insight?.summary ?? "").slice(0,1200),
         script:script?.steps.map(s=>s.title), knowledge:sources.map(s=>s.content.slice(0,1600)),history,phrase})
     });
-    const {data} = await Promise.race([generation,new Promise<never>((_,reject)=>{
+    const {data,model} = await Promise.race([generation,new Promise<never>((_,reject)=>{
       const timer=setTimeout(()=>reject(new Error("timeout")),12000);
       generation.then(()=>clearTimeout(timer),()=>clearTimeout(timer));
     })]);
-    return json({answer:data.answer, sources:[...new Set(sources.map(s=>s.title))], subject:detail?.deal.title});
+    return json({model,answer:data.answer, sources:[...new Set(sources.map(s=>s.title))], subject:detail?.deal.title});
     } catch {
       const answer = /excel|эксел|таблиц/i.test(phrase)
         ? "Как вы сейчас обновляете реестр и проверяете, что у всех сотрудников актуальная версия?"
